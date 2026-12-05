@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/htr-core"]
+resolver = "2"
+
 [package]
 name = "htr-launcher"
 version = "1.0.44"
@@ -13,6 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+htr-core = { path = "crates/htr-core" }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -20,33 +25,6 @@ tauri-plugin-opener = "2"
 tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-base64 = "0.22"
-dirs = "6"
-dotenvy = "0.15"
-discord-rich-presence = "1.1"
-ed25519-dalek = "2"
-# [ADDED] PKCE hashing, secure randomness, and system-browser OAuth callback support.
-getrandom = "0.3"
-md-5 = "0.10"
 open = "5"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
-regex = "1"
-semver = "1"
-sha1 = "0.10"
-sha2 = "0.11"
-png = "0.18"
-sysinfo = "0.37"
-tiny_http = "0.12"
-uuid = { version = "1", features = ["serde"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
-
-[target.'cfg(windows)'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
-windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Foundation", "Win32_System_Threading", "Win32_System_WinRT", "std"] }
-winreg = "0.55"
-
-[target.'cfg(not(windows))'.dependencies]
-flate2 = "1"
-tar = "0.4"

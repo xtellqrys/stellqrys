@@ -1,4 +1,5 @@
 // [ADDED] Download verified Minecraft assets and launch Java with version-specific arguments.
+use crate::events::EventEmitter;
 use crate::{downloads, java, manifest, paths, Account};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
@@ -19,14 +20,12 @@ use std::{
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-#[cfg(windows)]
-use tauri::Emitter;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[cfg(windows)]
-fn watch_windows_process(app: tauri::AppHandle, pid: u32) {
+fn watch_windows_process(emitter: Arc<dyn EventEmitter>, pid: u32) {
     use windows::Win32::{
         Foundation::{CloseHandle, WAIT_OBJECT_0},
         System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE},
@@ -47,9 +46,7 @@ fn watch_windows_process(app: tauri::AppHandle, pid: u32) {
                 let _ = CloseHandle(handle);
             }
             if wait_result == WAIT_OBJECT_0 {
-                if let Err(error) = app.emit("htr-game-exited", pid) {
-                    eprintln!("Could not report that Minecraft process {pid} exited: {error}");
-                }
+                emitter.game_exited(pid);
             }
         })
     {
@@ -780,7 +777,7 @@ pub fn launch(
     memory: &Memory,
     resolution: Option<GameResolution>,
     _resource_packs: &[String],
-    app: tauri::AppHandle,
+    emitter: Arc<dyn EventEmitter>,
     children: &Mutex<HashMap<u32, Child>>,
     cancelled: &AtomicBool,
     progress: &mut impl FnMut(&str, u8),
@@ -793,7 +790,7 @@ pub fn launch(
         extra_jvm_args,
         memory,
         resolution,
-        app,
+        emitter,
         children,
         cancelled,
         progress,
@@ -816,7 +813,7 @@ fn launch_inner(
     extra_jvm_args: &[String],
     memory: &Memory,
     resolution: Option<GameResolution>,
-    app: tauri::AppHandle,
+    emitter: Arc<dyn EventEmitter>,
     children: &Mutex<HashMap<u32, Child>>,
     cancelled: &AtomicBool,
     progress: &mut impl FnMut(&str, u8),
@@ -1027,7 +1024,7 @@ fn launch_inner(
         stdout_log,
         "stdout",
         output_redactions.clone(),
-        app.clone(),
+        Arc::clone(&emitter),
         Some(startup_detected.clone()),
     ) {
         let _ = child.kill();
@@ -1039,7 +1036,7 @@ fn launch_inner(
         stderr_log,
         "stderr",
         output_redactions,
-        app.clone(),
+        Arc::clone(&emitter),
         Some(startup_detected.clone()),
     ) {
         let _ = child.kill();
@@ -1099,16 +1096,16 @@ fn launch_inner(
     tracked.retain(|_, child| child.try_wait().ok().flatten().is_none());
     tracked.insert(pid, child);
     #[cfg(windows)]
-    watch_windows_process(app, pid);
+    watch_windows_process(emitter, pid);
     progress("Minecraft started", 100);
     Ok(pid)
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct GameOutput {
-    stream: &'static str,
-    message: String,
+pub struct GameOutput {
+    pub stream: &'static str,
+    pub message: String,
 }
 
 fn spawn_game_output_reader<R>(
@@ -1116,7 +1113,7 @@ fn spawn_game_output_reader<R>(
     mut log_file: std::fs::File,
     stream: &'static str,
     redactions: Vec<String>,
-    app: tauri::AppHandle,
+    emitter: Arc<dyn EventEmitter>,
     startup_detected: Option<Arc<AtomicBool>>,
 ) -> Result<(), String>
 where
@@ -1135,7 +1132,7 @@ where
                     Ok(_) => {}
                     Err(error) => {
                         emit_game_output(
-                            &app,
+                            &emitter,
                             "system",
                             &format!("Could not read Minecraft {stream}: {error}"),
                         );
@@ -1147,7 +1144,7 @@ where
                 if logging_enabled {
                     if let Err(error) = log_file.write_all(&bytes) {
                         emit_game_output(
-                            &app,
+                            &emitter,
                             "system",
                             &format!("Could not write Minecraft {stream} log: {error}"),
                         );
@@ -1161,13 +1158,13 @@ where
                             marker.store(true, Ordering::SeqCst);
                         }
                     }
-                    emit_game_output(&app, stream, &message);
+                    emit_game_output(&emitter, stream, &message);
                 }
             }
             if logging_enabled {
                 if let Err(error) = log_file.flush() {
                     emit_game_output(
-                        &app,
+                        &emitter,
                         "system",
                         &format!("Could not flush Minecraft {stream} log: {error}"),
                     );
@@ -1199,18 +1196,11 @@ fn sanitize_output_line(bytes: &[u8], redactions: &[String]) -> Vec<u8> {
     line.into_bytes()
 }
 
-fn emit_game_output(app: &tauri::AppHandle, stream: &'static str, message: &str) {
-    use tauri::Emitter;
-
-    if let Err(error) = app.emit(
-        "htr-game-output",
-        GameOutput {
-            stream,
-            message: message.to_string(),
-        },
-    ) {
-        eprintln!("Could not report Minecraft output: {error}");
-    }
+fn emit_game_output(emitter: &Arc<dyn EventEmitter>, stream: &'static str, message: &str) {
+    emitter.game_output(GameOutput {
+        stream,
+        message: message.to_string(),
+    });
 }
 
 fn ensure_launch_not_cancelled(cancelled: &AtomicBool) -> Result<(), String> {

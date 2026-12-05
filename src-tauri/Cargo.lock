@@ -1736,7 +1736,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "htr-launcher"
+name = "htr-core"
 version = "1.0.44"
 dependencies = [
  "base64 0.22.1",
@@ -1759,6 +1759,21 @@ dependencies = [
  "sha2 0.11.1",
  "sysinfo",
  "tar",
+ "tiny_http",
+ "uuid 1.29.3",
+ "windows 0.62.2",
+ "winreg 0.55.0",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "htr-launcher"
+version = "1.0.44"
+dependencies = [
+ "htr-core",
+ "open",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1767,11 +1782,6 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
- "tiny_http",
- "uuid 1.29.3",
- "windows 0.62.2",
- "winreg 0.55.0",
- "zip 2.6.1",
 ]
 
 [[package]]

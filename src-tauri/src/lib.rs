@@ -1,29 +1,7 @@
-mod access;
-mod accounts;
-mod curseforge;
-mod download_manager;
-mod downloads;
-mod fabric;
-mod game;
-mod game_paths;
-mod htr_client;
-mod java;
-mod manifest;
-mod media;
-mod microsoft;
-mod paths;
-mod performance_pack;
-mod presence;
-mod resource_packs;
-mod secrets;
-mod skins;
-mod system_info;
-mod texture;
-mod theme_pack;
-mod updater;
+pub use htr_core::*;
 
 // [FIXED] Keep long-running native work off the WebView thread and retain game children for shutdown.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     process::Child,
@@ -62,30 +40,6 @@ impl Drop for LauncherState {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Account {
-    pub id: String,
-    #[serde(rename = "type")]
-    pub account_type: String,
-    pub username: String,
-    #[serde(default)]
-    pub uuid: Option<String>,
-    #[serde(default)]
-    pub xuid: Option<String>,
-    #[serde(default)]
-    pub access_token: Option<String>,
-    #[serde(default)]
-    #[serde(skip_serializing)]
-    pub refresh_token: Option<String>,
-    #[serde(default)]
-    pub expires_at: Option<u64>,
-    #[serde(default)]
-    pub profile: Option<serde_json::Value>,
-    #[serde(default)]
-    pub is_active: bool,
-}
-
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LaunchProgress {
@@ -99,6 +53,40 @@ struct IntegrityProgress {
     version_id: String,
     completed_files: usize,
     total_files: usize,
+}
+
+struct TauriEventEmitter {
+    app: tauri::AppHandle,
+}
+
+impl htr_core::events::EventEmitter for TauriEventEmitter {
+    fn download_progress(&self, snapshot: download_manager::DownloadSnapshot) {
+        if let Err(error) = self.app.emit("htr-download-progress", snapshot) {
+            eprintln!("Could not emit download progress: {error}");
+        }
+    }
+
+    fn game_output(&self, output: game::GameOutput) {
+        if let Err(error) = self.app.emit("htr-game-output", output) {
+            eprintln!("Could not report Minecraft output: {error}");
+        }
+    }
+
+    fn game_exited(&self, pid: u32) {
+        if let Err(error) = self.app.emit("htr-game-exited", pid) {
+            eprintln!("Could not report that Minecraft process {pid} exited: {error}");
+        }
+    }
+}
+
+fn event_emitter(app: &tauri::AppHandle) -> Arc<dyn htr_core::events::EventEmitter> {
+    Arc::new(TauriEventEmitter { app: app.clone() })
+}
+
+fn access_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|error| format!("Could not find the app data directory: {error}"))
 }
 
 fn emit_launch_progress(app: &tauri::AppHandle, stage: &str, progress: u8) {
@@ -128,7 +116,7 @@ fn restore_main_window(app: &tauri::AppHandle) {
 }
 
 fn require_access(app: &tauri::AppHandle) -> Result<(), String> {
-    access::require_access(app)
+    access::require_access(&access_data_dir(app)?)
 }
 
 async fn run_blocking<T: Send + 'static>(
@@ -146,7 +134,8 @@ fn get_machine_id() -> Result<String, String> {
 
 #[tauri::command]
 async fn check_access(app: tauri::AppHandle) -> Result<access::AccessResponse, String> {
-    run_blocking(move || access::check_access(&app)).await?
+    let data_dir = access_data_dir(&app)?;
+    run_blocking(move || access::check_access(&data_dir)).await?
 }
 
 #[tauri::command]
@@ -154,7 +143,8 @@ async fn request_access(
     name: String,
     app: tauri::AppHandle,
 ) -> Result<access::AccessResponse, String> {
-    run_blocking(move || access::request_access(&app, name)).await?
+    let data_dir = access_data_dir(&app)?;
+    run_blocking(move || access::request_access(&data_dir, name)).await?
 }
 
 #[tauri::command]
@@ -268,7 +258,7 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
-    access::require_launch_access(&app)?;
+    access::require_launch_access(&access_data_dir(&app)?)?;
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -314,6 +304,7 @@ async fn launch_game(
     let launch_cancelled = Arc::clone(&state.launch_cancelled);
     let shutting_down = Arc::clone(&state.shutting_down);
     launch_cancelled.store(false, Ordering::SeqCst);
+    let emitter = event_emitter(&app);
     let launch_result = run_blocking(move || {
         let mut report_progress = |stage: &str, progress: u8| {
             emit_launch_progress(&app, stage, progress);
@@ -363,7 +354,7 @@ async fn launch_game(
             &memory,
             resolution,
             &resource_packs,
-            app.clone(),
+            emitter,
             &children,
             &launch_cancelled,
             &mut report_progress,
@@ -924,7 +915,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            download_manager::initialize(app.handle().clone());
+            download_manager::initialize(event_emitter(app.handle()));
             if let Err(error) = secrets::remove_legacy_media_credential() {
                 eprintln!("Could not clear obsolete media credential: {error}");
             }

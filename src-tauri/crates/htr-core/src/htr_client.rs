@@ -14,8 +14,8 @@ const TAN_CLIENT_26_2_SHA1: &str = "3c3c8e3cccc2e590dc64953d1772e8e840afb825";
 const TAN_CLIENT_SIZE: u64 = 2_072_590;
 const TAN_CLIENT_26_2_SIZE: u64 = 2_071_562;
 const LEGACY_OVERLAY_FILE_NAME: &str = "tans-spotify-overlay-1.0.0.jar";
-const TAN_CLIENT_JAR: &[u8] = include_bytes!("../resources/tansclient-0.1.0+mc1.21.11.jar");
-const TAN_CLIENT_26_2_JAR: &[u8] = include_bytes!("../resources/tansclient-0.1.0+mc26.2.jar");
+const TAN_CLIENT_JAR: &[u8] = include_bytes!("../../../resources/tansclient-0.1.0+mc1.21.11.jar");
+const TAN_CLIENT_26_2_JAR: &[u8] = include_bytes!("../../../resources/tansclient-0.1.0+mc26.2.jar");
 
 #[derive(Clone, Copy)]
 struct SupportedClient {

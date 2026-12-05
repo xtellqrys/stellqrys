@@ -44,6 +44,7 @@ const screens = {
   textures: lazy(() => import('../screens/TexturesScreen').then((module) => ({ default: module.TexturesScreen }))),
   mods: lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.ModsScreen }))),
   'find-mods': lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.FindModsScreen }))),
+  stats: lazy(() => import('../screens/StatsScreen').then((module) => ({ default: module.StatsScreen }))),
   skins: lazy(() => import('../screens/SkinsScreen').then((module) => ({ default: module.SkinsScreen }))),
   news: lazy(() => import('../screens/NewsScreen').then((module) => ({ default: module.NewsScreen }))),
   about: lazy(() => import('../screens/AboutScreen').then((module) => ({ default: module.AboutScreen }))),

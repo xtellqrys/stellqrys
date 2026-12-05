@@ -1,16 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { Play, SquareUser, Settings, Image, Info, ChevronLeft, ChevronRight, Puzzle, Shirt, Newspaper, Compass } from 'lucide-react';
+import { Play, Settings, Image, Info, ChevronLeft, ChevronRight, Puzzle, Shirt, Newspaper, Compass } from 'lucide-react';
 import { TypingWordmark } from './TypingWordmark';
 import appPackage from '../../package.json';
 import type { TabId } from '../types';
 
-const primaryTabs: Array<{ id: TabId; label: string; icon: typeof Play }> = [
-  { id: 'play', label: 'Play', icon: Play },
-  { id: 'profiles', label: 'Profiles', icon: SquareUser },
-];
 const libraryTabs: Array<{ id: TabId; label: string; icon: typeof Play }> = [
-  { id: 'mods', label: 'Mods', icon: Puzzle },
+  { id: 'mods', label: 'Installed Mods', icon: Puzzle },
   { id: 'find-mods', label: 'Find Mods', icon: Compass },
   { id: 'textures', label: 'Textures', icon: Image },
   { id: 'skins', label: 'Skins', icon: Shirt },
@@ -99,7 +95,6 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto space-y-4 px-2 py-4" aria-label="Main navigation">
-        <div className="space-y-1">{primaryTabs.map(renderTab)}</div>
         <div className="space-y-1">
           {!collapsed && <p className="px-3 pb-1 text-small font-semibold uppercase tracking-wide text-text-subtle">Library</p>}
           {libraryTabs.map(renderTab)}

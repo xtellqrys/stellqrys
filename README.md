@@ -7,6 +7,16 @@ root, the shared Fabric client code is in `common`, version-specific client modu
 `mc1_21_11` and `mc26_2`, and supporting services/tools are in `access-server` and
 `spotify-overlay`.
 
+## Architecture
+
+The shipped desktop UI remains Tauri + React. This preserves the current gradients, glass,
+responsive CSS, WebView accessibility, tray/window integration, updater, and all saved theme
+settings. A native Rust UI rewrite was evaluated, but replacing the existing CSS/React layer
+would not provide a lower-risk or measurably smaller equivalent. The domain/backend is instead
+extracted into `src-tauri/crates/htr-core`; a future native UI can consume that crate without
+duplicating launcher behavior. Tauri retains only platform commands, events, plugins, tray,
+window handling, and presentation.
+
 ## Features
 
 - Launch Minecraft with Microsoft or offline accounts and configurable profiles.
