@@ -761,7 +761,8 @@ export function SettingsScreen() {
             <span>
               <span className="block font-medium">Enable Discord Rich Presence</span>
               <span className="text-caption text-text-muted">
-                Presence reconnects automatically when Discord starts. Discord must be running to display it.
+                Discord presence stops without background polling when Discord is unavailable.
+                Start Discord and toggle this setting or open the game to retry.
               </span>
             </span>
           </label>

@@ -3,7 +3,10 @@ use discord_rich_presence::{
     DiscordIpc, DiscordIpcClient,
 };
 use std::{
-    sync::{mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex,
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -30,6 +33,7 @@ enum ActivityState {
 
 pub struct PresenceManager {
     worker: Mutex<Option<PresenceWorker>>,
+    enabled: AtomicBool,
 }
 
 struct PresenceWorker {
@@ -41,31 +45,20 @@ impl Default for PresenceManager {
     fn default() -> Self {
         Self {
             worker: Mutex::new(None),
+            enabled: AtomicBool::new(false),
         }
     }
 }
 
 impl PresenceManager {
     pub fn set_enabled(&self, enabled: bool) -> Result<(), String> {
+        self.enabled.store(enabled, Ordering::SeqCst);
         if enabled {
-            let application_id = application_id().ok_or_else(|| {
-                "Discord Rich Presence is not configured. Set TANLAUNCHER_DISCORD_APPLICATION_ID."
-                    .to_string()
-            })?;
-            let mut worker = self
+            self.ensure_worker()?;
+            let worker = self
                 .worker
                 .lock()
                 .map_err(|_| "Discord Rich Presence worker is unavailable.".to_string())?;
-            if worker.is_none() {
-                let (sender, receiver) = mpsc::channel();
-                let handle = thread::Builder::new()
-                    .name("htr-discord-presence".into())
-                    .spawn(move || run_worker(receiver, application_id))
-                    .map_err(|error| {
-                        format!("Could not start Discord Rich Presence worker: {error}")
-                    })?;
-                *worker = Some(PresenceWorker { sender, handle });
-            }
             if let Some(worker) = worker.as_ref() {
                 let _ = worker.sender.send(Command::SetEnabled(true));
             }
@@ -77,6 +70,9 @@ impl PresenceManager {
     }
 
     pub fn set_game(&self, version_id: &str) {
+        if !self.enabled.load(Ordering::SeqCst) || self.ensure_worker().is_err() {
+            return;
+        }
         if let Ok(worker) = self.worker.lock() {
             if let Some(worker) = worker.as_ref() {
                 let _ = worker.sender.send(Command::SetGame(version_id.to_string()));
@@ -85,6 +81,9 @@ impl PresenceManager {
     }
 
     pub fn set_idle(&self) {
+        if !self.enabled.load(Ordering::SeqCst) || self.ensure_worker().is_err() {
+            return;
+        }
         if let Ok(worker) = self.worker.lock() {
             if let Some(worker) = worker.as_ref() {
                 let _ = worker.sender.send(Command::SetIdle);
@@ -104,6 +103,32 @@ impl PresenceManager {
             let _ = worker.sender.send(Command::Shutdown);
             let _ = worker.handle.join();
         }
+    }
+
+    fn ensure_worker(&self) -> Result<(), String> {
+        let Some(application_id) = application_id() else {
+            return Ok(());
+        };
+        let mut worker = self
+            .worker
+            .lock()
+            .map_err(|_| "Discord Rich Presence worker is unavailable.".to_string())?;
+        if worker
+            .as_ref()
+            .is_some_and(|worker| !worker.handle.is_finished())
+        {
+            return Ok(());
+        }
+        if let Some(finished) = worker.take() {
+            let _ = finished.handle.join();
+        }
+        let (sender, receiver) = mpsc::channel();
+        let handle = thread::Builder::new()
+            .name("htr-discord-presence".into())
+            .spawn(move || run_worker(receiver, application_id))
+            .map_err(|error| format!("Could not start Discord Rich Presence worker: {error}"))?;
+        *worker = Some(PresenceWorker { sender, handle });
+        Ok(())
     }
 }
 
@@ -165,6 +190,8 @@ fn run_worker(receiver: mpsc::Receiver<Command>, application_id: String) {
             if connection.connect().is_ok() {
                 client = Some(connection);
                 state_changed = true;
+            } else {
+                return;
             }
         }
 
@@ -187,6 +214,7 @@ fn run_worker(receiver: mpsc::Receiver<Command>, application_id: String) {
                 let failed = connection.set_activity(activity).is_err();
                 if failed {
                     disconnect(&mut client);
+                    return;
                 } else {
                     last_update = Instant::now();
                 }
@@ -220,12 +248,17 @@ fn unix_timestamp() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::minecraft_version;
+    use super::{minecraft_version, DISCORD_INVITE};
 
     #[test]
     fn extracts_minecraft_version_from_fabric_profile_id() {
         assert_eq!(minecraft_version("fabric-loader-0.19.0-26.2"), "26.2");
         assert_eq!(minecraft_version("1.21.11"), "1.21.11");
+    }
+
+    #[test]
+    fn keeps_the_discord_join_button_target() {
+        assert_eq!(DISCORD_INVITE, "https://discord.gg/htrdx");
     }
 }
 
