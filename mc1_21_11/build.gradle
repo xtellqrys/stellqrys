@@ -25,6 +25,7 @@ sourceSets {
                 "modules/visual/CursorScrollModule.java",
                 "ui/BackgroundManager.java",
                 "ui/InstalledModsScreen.java",
+                "ui/KeybindManagerScreen.java",
                 "ui/ModMenuScreenOpener.java",
                 "ui/HtrTitleScreen.java",
                 "ui/HtrPauseScreen.java",
