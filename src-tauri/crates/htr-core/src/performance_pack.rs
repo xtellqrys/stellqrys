@@ -348,6 +348,7 @@ pub fn install(
         fabric_loader_version,
         selections,
         |_, _, _| {},
+        None,
     )
 }
 
@@ -357,9 +358,13 @@ pub fn install_with_progress(
     fabric_loader_version: &str,
     selections: &[PerformancePackSelection],
     mut progress: impl FnMut(usize, usize, &str),
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<Vec<PerformancePackResult>, String> {
     if !safe_version(minecraft_version) || !safe_version(fabric_loader_version) {
         return Err("Minecraft and Fabric Loader versions are invalid.".into());
+    }
+    if cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst)) {
+        return Err("Launch cancelled.".into());
     }
     if let Some(conflict) = find_conflict(selections) {
         return Err(conflict);
@@ -391,6 +396,9 @@ pub fn install_with_progress(
         .collect();
     std::thread::scope(|scope| {
         for batch in enabled_indexes.chunks(4) {
+            if cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst)) {
+                break;
+            }
             let workers: Vec<_> = batch
                 .iter()
                 .map(|index| {
@@ -418,6 +426,9 @@ pub fn install_with_progress(
     let mut results = Vec::new();
 
     for (index, definition) in PACK_MODS.iter().enumerate() {
+        if cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst)) {
+            return Err("Launch cancelled.".into());
+        }
         progress(index + 1, PACK_MODS.len(), definition.name);
         let enabled = selections
             .iter()
@@ -482,6 +493,7 @@ pub fn install_with_progress(
     Ok(results)
 }
 
+#[cfg(test)]
 fn retry_three<T, E, F>(mut operation: F) -> Result<T, E>
 where
     F: FnMut() -> Result<T, E>,
@@ -510,16 +522,53 @@ enum InstallError {
     Failure(String),
 }
 
+#[cfg(test)]
+fn monotonic_progress(previous: u8, next: u8) -> u8 {
+    previous.max(next)
+}
+
+fn parse_retry_after(value: Option<&str>, fallback: u64) -> u64 {
+    value
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(fallback)
+        .min(30)
+}
+
 fn get_with_retry(
     client: &reqwest::blocking::Client,
     url: &str,
 ) -> Result<reqwest::blocking::Response, String> {
-    retry_three(|| {
-        client
-            .get(url)
-            .send()
-            .map_err(|error| format!("Modrinth request failed: {error}"))
-    })
+    let mut last_error = "Modrinth request failed after retries.".to_string();
+    for attempt in 1..=3 {
+        match client.get(url).send() {
+            Ok(response) if response.status().as_u16() == 429 => {
+                let retry_after = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .map(|value| parse_retry_after(Some(value), attempt * 2))
+                    .unwrap_or_else(|| parse_retry_after(None, attempt * 2));
+                last_error = "Modrinth returned HTTP 429 (rate limited).".into();
+                if attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_secs(retry_after.min(30)));
+                }
+            }
+            Ok(response) if response.status().is_server_error() => {
+                last_error = format!("Modrinth returned HTTP {}.", response.status());
+                if attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+                }
+            }
+            Ok(response) => return Ok(response),
+            Err(error) => {
+                last_error = format!("Modrinth request failed: {error}");
+                if attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+                }
+            }
+        }
+    }
+    Err(last_error)
 }
 
 fn resolve_mod(
@@ -1155,9 +1204,10 @@ fn percent_encode_json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        clause_accepts, constraint_accepts, find_conflict, percent_encode_json_string, prune_cache,
-        remove_managed_mod, required_dependency_project_ids, retry_three, safe_mod_filename,
-        select_version, validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
+        clause_accepts, constraint_accepts, find_conflict, monotonic_progress, parse_retry_after,
+        percent_encode_json_string, prune_cache, remove_managed_mod,
+        required_dependency_project_ids, retry_three, safe_mod_filename, select_version,
+        validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
         ProjectDependency, ProjectFile, ProjectVersion, PACK_MODS,
     };
     use std::{fs, io::Write, time::SystemTime};
@@ -1334,6 +1384,19 @@ mod tests {
         });
         assert_eq!(attempts, 3);
         assert_eq!(result, Ok("resolved"));
+    }
+
+    #[test]
+    fn progress_never_moves_backwards() {
+        assert_eq!(monotonic_progress(82, 5), 82);
+        assert_eq!(monotonic_progress(82, 84), 84);
+    }
+
+    #[test]
+    fn retry_after_is_bounded() {
+        assert_eq!(parse_retry_after(Some("7"), 2), 7);
+        assert_eq!(parse_retry_after(Some("999"), 2), 30);
+        assert_eq!(parse_retry_after(None, 2), 2);
     }
 
     #[test]

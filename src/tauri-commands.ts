@@ -84,6 +84,7 @@ export async function regenerateLauncherThemePack(
 }
 
 export async function launchGame(options: {
+  launchId: string;
   account: Account;
   versionId: string;
   gameDir: string;
@@ -139,6 +140,14 @@ export async function retryDownload(id: string): Promise<void> {
 
 export async function cancelGameLaunch(): Promise<void> {
   return invokeNative('cancel_launch');
+}
+
+export async function beginLaunch(launchId: string): Promise<void> {
+  return invokeNative('begin_launch', { launchId });
+}
+
+export async function finishLaunch(launchId: string): Promise<void> {
+  return invokeNative('finish_launch', { launchId });
 }
 
 export async function openVersionsFolder(gameDir: string): Promise<void> {
@@ -262,8 +271,10 @@ export async function installPerformancePack(
   minecraftVersion: string,
   fabricLoaderVersion: string,
   selections: Array<{ key: string; enabled: boolean }>,
+  launchId?: string,
 ): Promise<PerformancePackResult[]> {
   return invokeNative('install_performance_pack', {
+    launchId: launchId || null,
     gameDir,
     minecraftVersion,
     fabricLoaderVersion,

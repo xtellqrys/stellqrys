@@ -30,6 +30,8 @@ import {
   authenticateOffline,
   authenticateMicrosoft,
   cancelGameLaunch,
+  beginLaunch,
+  finishLaunch,
   getLatestCrashReport,
   getSystemInfo,
   getMinecraftDirectory,
@@ -102,6 +104,7 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [skippableLaunchMod, setSkippableLaunchMod] = useState<{ key: string; name: string } | null>(null);
   const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
@@ -109,6 +112,9 @@ export function PlayScreen() {
   const accountSelectorRef = useRef<HTMLButtonElement>(null);
   const versionSelectorRef = useRef<HTMLButtonElement>(null);
   const profileSelectorRef = useRef<HTMLButtonElement>(null);
+  const launchFlightRef = useRef(false);
+  const launchIdRef = useRef<string | null>(null);
+  const launchProgressMaxRef = useRef(0);
 
   useEffect(() => {
     if (!isTauri() || !settings.game.automaticMemory) return;
@@ -167,9 +173,14 @@ export function PlayScreen() {
     if (!isTauri()) return;
     let active = true;
     let unlisten: (() => void) | undefined;
-    void listen<{ stage: string; progress: number }>('htr-launch-progress', ({ payload }) => {
-      if (!useAppStore.getState().launchCancelRequested) {
-        setLaunchProgress(payload);
+    void listen<{ stage: string; progress: number; launchId: string }>('htr-launch-progress', ({ payload }) => {
+      if (
+        !useAppStore.getState().launchCancelRequested
+        && payload.launchId === launchIdRef.current
+      ) {
+        const progress = Math.max(launchProgressMaxRef.current, payload.progress);
+        launchProgressMaxRef.current = progress;
+        setLaunchProgress({ stage: payload.stage, progress });
       }
     }).then((stopListening) => {
       if (active) unlisten = stopListening;
@@ -263,6 +274,12 @@ export function PlayScreen() {
     }
   };
 
+  const setMonotonicLaunchProgress = (stage: string, progress: number) => {
+    const nextProgress = Math.max(launchProgressMaxRef.current, progress);
+    launchProgressMaxRef.current = nextProgress;
+    setLaunchProgress({ stage, progress: nextProgress });
+  };
+
   const handleCancelLaunch = async () => {
     requestLaunchCancel();
     setLaunchProgress({ stage: 'Cancelling launch...', progress: launchProgress?.progress ?? 0 });
@@ -312,7 +329,7 @@ export function PlayScreen() {
   };
 
   const handleLaunch = async () => {
-    if (isLaunching || isGameRunning) return;
+    if (launchFlightRef.current || isLaunching || isGameRunning) return;
     const throwIfLaunchCancelled = () => {
       if (useAppStore.getState().launchCancelRequested) {
         throw new Error('Launch cancelled.');
@@ -338,13 +355,25 @@ export function PlayScreen() {
       return;
     }
 
+    launchFlightRef.current = true;
+    const launchId = crypto.randomUUID();
+    launchIdRef.current = launchId;
+    launchProgressMaxRef.current = 0;
+    setSkippableLaunchMod(null);
     setIsLaunching(true);
     setLaunchError(null);
     clearLaunchCancelRequest();
-    setLaunchProgress({ stage: 'Preparing your session...', progress: 0 });
+    setMonotonicLaunchProgress('Preparing your session...', 0);
     addLog({ level: 'info', message: 'Starting game launch', context: { account: activeAccount.username, version: selectedVersionId } });
 
     try {
+      setMonotonicLaunchProgress('Checking access', 5);
+      await waitForLaunchOperation(
+        beginLaunch(launchId),
+        30_000,
+        'Access check timed out. Retrying cached access may take another moment.',
+      );
+      throwIfLaunchCancelled();
       // [FIXED] Refresh expired or non-persisted Microsoft tokens before starting Java.
       let accountForLaunch = activeAccount;
       if (
@@ -363,10 +392,10 @@ export function PlayScreen() {
       const gameDir = await getActiveGameDirectory();
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
-      setLaunchProgress({
-        stage: supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
-        progress: 8,
-      });
+      setMonotonicLaunchProgress(
+        supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
+        8,
+      );
       const javaPath = supportedHtrVersion
         ? await waitForLaunchOperation(
             ensureJava21(settings.game.javaPath || undefined),
@@ -391,22 +420,30 @@ export function PlayScreen() {
       const performancePack = getPerformancePackSettings(activeProfile);
       if (performancePack.enabled && supportedHtrVersion) {
         const stageStarted = performance.now();
-        setLaunchProgress({ stage: 'Resolving Performance Pack...', progress: 12 });
+        setMonotonicLaunchProgress('Resolving Performance Pack...', 12);
         addLog({
           level: 'info',
           message: 'Launch stage: resolving Performance Pack',
           context: { elapsedMs: 0, modCount: performancePackSelections(performancePack).length },
         });
-        await waitForLaunchOperation(
+        const packResults = await waitForLaunchOperation(
           installPerformancePack(
             gameDir,
             supportedHtrVersion.minecraftVersion,
             supportedHtrVersion.loaderVersion,
             performancePackSelections(performancePack),
+            launchId,
           ),
           300_000,
           'Performance Pack resolution timed out. Cancel and retry, or use Safe mode.',
         );
+        const failedMod = packResults.find((result) =>
+          result.status === 'failed' || result.status === 'skipped',
+        );
+        if (failedMod) {
+          setSkippableLaunchMod({ key: failedMod.key, name: failedMod.name });
+          throw new Error(`Performance mod "${failedMod.name}" failed to resolve or verify.`);
+        }
         throwIfLaunchCancelled();
         addLog({
           level: 'info',
@@ -423,9 +460,10 @@ export function PlayScreen() {
         settings.solidMode,
         settings.reduceMotion,
       );
-      setLaunchProgress({ stage: 'Preparing launch...', progress: 12 });
+      setMonotonicLaunchProgress('Preparing launch...', 82);
       const result = await waitForLaunchOperation(
         launchGame({
+          launchId,
           account: accountForLaunch,
           versionId: selectedVersionId,
           gameDir,
@@ -447,6 +485,9 @@ export function PlayScreen() {
       );
 
       if (result.success) {
+        await finishLaunch(launchId).catch(() => undefined);
+        launchFlightRef.current = false;
+        launchIdRef.current = null;
         clearLaunchCancelRequest();
         launchedProfileIdRef.current = activeProfileId;
         setIsGameRunning(true);
@@ -457,7 +498,7 @@ export function PlayScreen() {
           });
         }
         addLog({ level: 'info', message: 'Game launched successfully', context: { pid: result.pid } });
-        setLaunchProgress({ stage: 'Game started!', progress: 100 });
+        setMonotonicLaunchProgress('Game started!', 100);
 
 
         setTimeout(() => {
@@ -479,6 +520,9 @@ export function PlayScreen() {
         throw new Error(result.error || 'Launch failed');
       }
     } catch (error) {
+      await finishLaunch(launchId).catch(() => undefined);
+      launchFlightRef.current = false;
+      launchIdRef.current = null;
       const message = error instanceof Error
         ? error.message
         : typeof error === 'string'
@@ -1436,6 +1480,28 @@ export function PlayScreen() {
                   <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
                     Retry
                   </button>
+                  {skippableLaunchMod && activeProfile && (
+                    <button
+                      type="button"
+                      className="btn-secondary px-3 py-1.5 text-caption"
+                      onClick={() => {
+                        updateProfile(activeProfile.id, {
+                          performancePack: {
+                            ...getPerformancePackSettings(activeProfile),
+                            mods: {
+                              ...getPerformancePackSettings(activeProfile).mods,
+                              [skippableLaunchMod.key]: false,
+                            },
+                          },
+                        });
+                        setSkippableLaunchMod(null);
+                        setLaunchError(null);
+                        void handleLaunch();
+                      }}
+                    >
+                      Skip {skippableLaunchMod.name} and continue
+                    </button>
+                  )}
                   <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
                     Close
                   </button>

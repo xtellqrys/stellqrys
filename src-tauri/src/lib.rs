@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     process::Child,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Arc, Mutex,
     },
 };
@@ -20,6 +20,9 @@ use tauri::{
 struct LauncherState {
     children: Arc<Mutex<HashMap<u32, Child>>>,
     launch_cancelled: Arc<AtomicBool>,
+    launch_in_flight: Arc<AtomicBool>,
+    launch_progress: Arc<AtomicU8>,
+    launch_id: Arc<Mutex<Option<String>>>,
     shutting_down: Arc<AtomicBool>,
     presence: Arc<presence::PresenceManager>,
 }
@@ -41,6 +44,7 @@ impl Drop for LauncherState {
 struct LaunchProgress {
     stage: String,
     progress: u8,
+    launch_id: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -85,12 +89,25 @@ fn access_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String>
         .map_err(|error| format!("Could not find the app data directory: {error}"))
 }
 
-fn emit_launch_progress(app: &tauri::AppHandle, stage: &str, progress: u8) {
+fn emit_launch_progress(
+    app: &tauri::AppHandle,
+    max_progress: &AtomicU8,
+    launch_id: &str,
+    stage: &str,
+    progress: u8,
+) {
+    let previous = max_progress.load(Ordering::SeqCst);
+    if progress < previous {
+        return;
+    }
+    let progress = progress.max(previous);
+    max_progress.store(progress, Ordering::SeqCst);
     if let Err(error) = app.emit(
         "htr-launch-progress",
         LaunchProgress {
             stage: stage.to_string(),
             progress,
+            launch_id: launch_id.to_string(),
         },
     ) {
         eprintln!("Could not report Minecraft launch progress: {error}");
@@ -273,6 +290,7 @@ async fn regenerate_launcher_theme_pack(
 
 #[tauri::command]
 async fn launch_game(
+    launch_id: String,
     account: Account,
     version_id: String,
     game_dir: String,
@@ -289,13 +307,21 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
-    emit_launch_progress(&app, "Checking access", 5);
-    #[cfg(debug_assertions)]
-    if !dev_access_skip_enabled() {
+    let launch_started = state
+        .launch_id
+        .lock()
+        .ok()
+        .and_then(|current| current.clone())
+        == Some(launch_id.clone())
+        && state.launch_in_flight.load(Ordering::SeqCst);
+    if !launch_started {
+        #[cfg(debug_assertions)]
+        if !dev_access_skip_enabled() {
+            access::require_launch_access(&access_data_dir(&app)?)?;
+        }
+        #[cfg(not(debug_assertions))]
         access::require_launch_access(&access_data_dir(&app)?)?;
     }
-    #[cfg(not(debug_assertions))]
-    access::require_launch_access(&access_data_dir(&app)?)?;
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -340,11 +366,13 @@ async fn launch_game(
     let presence_version = version_id.clone();
     let launch_cancelled = Arc::clone(&state.launch_cancelled);
     let shutting_down = Arc::clone(&state.shutting_down);
+    let launch_progress = Arc::clone(&state.launch_progress);
     launch_cancelled.store(false, Ordering::SeqCst);
     let emitter = event_emitter(&app);
     let launch_result = run_blocking(move || {
         let mut report_progress = |stage: &str, progress: u8| {
-            emit_launch_progress(&app, stage, progress);
+            let monotonic = progress.max(82);
+            emit_launch_progress(&app, &launch_progress, &launch_id, stage, monotonic);
         };
         if launch_cancelled.load(Ordering::SeqCst) {
             return Err("Launch cancelled.".into());
@@ -567,11 +595,67 @@ fn retry_download(id: String, app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn cancel_launch(
+async fn begin_launch(
+    launch_id: String,
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<(), String> {
-    require_access(&app)?;
+    if state
+        .launch_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("A launch is already in progress for this profile.".into());
+    }
+    state.launch_cancelled.store(false, Ordering::SeqCst);
+    state.launch_progress.store(0, Ordering::SeqCst);
+    if let Ok(mut current) = state.launch_id.lock() {
+        *current = Some(launch_id.clone());
+    }
+    emit_launch_progress(
+        &app,
+        &state.launch_progress,
+        &launch_id,
+        "Checking access",
+        5,
+    );
+    #[cfg(debug_assertions)]
+    if !dev_access_skip_enabled() {
+        access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
+            state.launch_in_flight.store(false, Ordering::SeqCst);
+            error
+        })?;
+    }
+    #[cfg(not(debug_assertions))]
+    access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
+        state.launch_in_flight.store(false, Ordering::SeqCst);
+        error
+    })?;
+    emit_launch_progress(
+        &app,
+        &state.launch_progress,
+        &launch_id,
+        "Preparing Java 21",
+        8,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+fn finish_launch(launch_id: String, state: tauri::State<'_, LauncherState>) -> Result<(), String> {
+    if let Ok(mut current) = state.launch_id.lock() {
+        if current.as_deref() == Some(launch_id.as_str()) {
+            *current = None;
+        }
+    }
+    state.launch_in_flight.store(false, Ordering::SeqCst);
+    state.launch_cancelled.store(false, Ordering::SeqCst);
+    state.launch_progress.store(0, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_launch(state: tauri::State<'_, LauncherState>) -> Result<(), String> {
     state.launch_cancelled.store(true, Ordering::SeqCst);
     Ok(())
 }
@@ -603,7 +687,13 @@ async fn open_game_folder(game_dir: String, app: tauri::AppHandle) -> Result<(),
 async fn open_latest_log(game_dir: String, app: tauri::AppHandle) -> Result<(), String> {
     require_access(&app)?;
     run_blocking(move || {
-        let latest_log = game_paths::latest_log_path(std::path::Path::new(&game_dir));
+        let game_dir = std::path::Path::new(&game_dir);
+        let launcher_log = game_dir.join("logs").join("tanlauncher-launch.stdout.log");
+        let latest_log = if launcher_log.is_file() {
+            launcher_log
+        } else {
+            game_paths::latest_log_path(game_dir)
+        };
         if !latest_log.is_file() {
             return Err("Minecraft has not created a latest.log file in this profile yet.".into());
         }
@@ -643,9 +733,9 @@ async fn verify_minecraft_files(
     require_access(&app)?;
     run_blocking(move || {
         let version_for_progress = version_id.clone();
-        let progress_app = app.clone();
+
         let mut report_progress = move |completed_files, total_files| {
-            if let Err(error) = progress_app.emit(
+            if let Err(error) = app.emit(
                 "htr-integrity-progress",
                 IntegrityProgress {
                     version_id: version_for_progress.clone(),
@@ -801,13 +891,30 @@ async fn install_local_mods(
 
 #[tauri::command]
 async fn install_performance_pack(
+    launch_id: Option<String>,
     game_dir: String,
     minecraft_version: String,
     fabric_loader_version: String,
     selections: Vec<performance_pack::PerformancePackSelection>,
     app: tauri::AppHandle,
+    state: tauri::State<'_, LauncherState>,
 ) -> Result<Vec<performance_pack::PerformancePackResult>, String> {
-    require_access(&app)?;
+    let launch_started = launch_id.as_deref().is_some_and(|id| {
+        state.launch_in_flight.load(Ordering::SeqCst)
+            && state
+                .launch_id
+                .lock()
+                .ok()
+                .and_then(|current| current.clone())
+                .as_deref()
+                == Some(id)
+    });
+    if !launch_started {
+        require_access(&app)?;
+    }
+    let launch_progress = Arc::clone(&state.launch_progress);
+    let launch_cancelled = Arc::clone(&state.launch_cancelled);
+    let launch_id = launch_id.unwrap_or_else(|| "standalone".into());
     let progress_app = app.clone();
     run_blocking(move || {
         performance_pack::install_with_progress(
@@ -819,10 +926,13 @@ async fn install_performance_pack(
                 let progress = 12 + ((current * 70) / total) as u8;
                 emit_launch_progress(
                     &progress_app,
+                    &launch_progress,
+                    &launch_id,
                     &format!("Resolving mods {current}/{total}: {name}"),
                     progress,
                 );
             },
+            Some(&launch_cancelled),
         )
     })
     .await?
@@ -1017,6 +1127,8 @@ pub fn run() {
             get_machine_id,
             request_access,
             check_access,
+            begin_launch,
+            finish_launch,
             fetch_version_manifest,
             check_launcher_update,
             authenticate_microsoft,
