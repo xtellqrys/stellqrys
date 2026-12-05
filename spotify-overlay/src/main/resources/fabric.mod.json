@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "tansclient",
+  "version": "${version}",
+  "name": "HTR Client Mod",
+  "description": "Client-side Minecraft features for HTR Launcher.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.tanlauncher.tansclient.TansClient"
+    ]
+  },
+  "mixins": [
+    "tansclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "=${minecraft_version}",
+    "java": ">=21",
+    "fabric-api": ">=0.140.0"
+  }
+}

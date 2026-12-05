@@ -1,0 +1,9 @@
+name = "htr-launcher-access"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "htr-launcher-access"
+database_id = "4dfb4cb8-df07-4ed4-9158-c5f929a25675"
+migrations_dir = "migrations"

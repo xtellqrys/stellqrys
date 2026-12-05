@@ -1,0 +1,24 @@
+plugins {
+    id "base"
+}
+
+allprojects {
+    repositories {
+        mavenCentral()
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "MavenCentralLwjgl"
+                    url = uri("https://repo.maven.apache.org/maven2")
+                }
+            }
+            filter {
+                includeModule("org.lwjgl", "lwjgl-tinyfd")
+            }
+        }
+    }
+}
+
+tasks.named("build") {
+    dependsOn(":common:build", ":mc1_21_11:build", ":mc26_2:build")
+}
