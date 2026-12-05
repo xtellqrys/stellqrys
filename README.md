@@ -54,6 +54,13 @@ reads the Windows MachineGuid, trims it, concatenates
 that algorithm, the Worker API, status strings, token payload, or signing key without an
 explicit migration.
 
+The Worker remains unreachable during an approved device's offline grace period only when the
+saved token is valid and the last successful server check is recent enough. The default is 24
+hours, controlled by the single named `OFFLINE_ACCESS_GRACE_PERIOD` constant in
+`src-tauri/crates/htr-core/src/access.rs`. Change that one constant when intentionally
+shortening or extending the grace period; do not change token signatures, payloads, or the
+machine-ID algorithm.
+
 ## Licensing
 
 No root project license is currently declared. Add one before redistributing the project.

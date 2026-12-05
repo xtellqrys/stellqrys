@@ -16,7 +16,7 @@ const ACCESS_PUBLIC_KEY_HEX: &str =
 const TOKEN_FILE_NAME: &str = "access-token.json";
 const LAST_SERVER_CHECK_FILE_NAME: &str = "access-last-check.txt";
 const TEN_DAYS_SECONDS: u64 = 10 * 24 * 60 * 60;
-const OFFLINE_GRACE_SECONDS: u64 = 24 * 60 * 60;
+const OFFLINE_ACCESS_GRACE_PERIOD: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -201,7 +201,7 @@ fn cached_token_within_offline_grace(app_data_dir: &Path, token: Option<SignedTo
     let Ok(now) = current_time() else {
         return false;
     };
-    now.saturating_sub(last_check) <= OFFLINE_GRACE_SECONDS
+    now.saturating_sub(last_check) <= OFFLINE_ACCESS_GRACE_PERIOD.as_secs()
 }
 
 fn http_client() -> Result<Client, String> {
