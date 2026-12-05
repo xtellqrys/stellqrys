@@ -35,17 +35,15 @@ pub struct SupportedVersion {
     pub expected_size: u64,
 }
 
-const SUPPORTED_VERSIONS: [SupportedClient; 1] = [
-    SupportedClient {
-        minecraft_version: "1.21.11",
-        minimum_loader_version: "0.20.1",
-        java_major: 21,
-        file_name: TAN_CLIENT_FILE_NAME,
-        jar: TAN_CLIENT_JAR,
-        sha1: TAN_CLIENT_SHA1,
-        size: TAN_CLIENT_SIZE,
-    },
-];
+const SUPPORTED_VERSIONS: [SupportedClient; 1] = [SupportedClient {
+    minecraft_version: "1.21.11",
+    minimum_loader_version: "0.20.1",
+    java_major: 21,
+    file_name: TAN_CLIENT_FILE_NAME,
+    jar: TAN_CLIENT_JAR,
+    sha1: TAN_CLIENT_SHA1,
+    size: TAN_CLIENT_SIZE,
+}];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -532,7 +530,9 @@ mod tests {
         let error = install_overlay(&game_dir_string, "fabric-loader-0.20.1-26.2")
             .expect_err("26.2 must be rejected");
         assert!(error.contains("1.21.11"));
-        fs::remove_dir_all(game_dir).expect("remove test directory");
+        if game_dir.exists() {
+            fs::remove_dir_all(game_dir).expect("remove test directory");
+        }
     }
 
     #[test]

@@ -31,21 +31,13 @@ if ($paths.Count -eq 0) {
 
 $failures = @()
 foreach ($path in $paths) {
-    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $text = [System.IO.File]::ReadAllText(
+        $path,
+        [System.Text.UTF8Encoding]::new($false)
+    )
     foreach ($needle in $forbidden) {
-        $needleBytes = [System.Text.Encoding]::UTF8.GetBytes($needle)
-        for ($index = 0; $index -le $bytes.Length - $needleBytes.Length; $index += 1) {
-            $matched = $true
-            for ($offset = 0; $offset -lt $needleBytes.Length; $offset += 1) {
-                if ($bytes[$index + $offset] -ne $needleBytes[$offset]) {
-                    $matched = $false
-                    break
-                }
-            }
-            if ($matched) {
-                $failures += "${path}: $needle"
-                break
-            }
+        if ($text.Contains($needle)) {
+            $failures += "${path}: $needle"
         }
     }
 }

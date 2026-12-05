@@ -145,9 +145,15 @@ pub fn install(
     Ok(installed_id)
 }
 
-pub fn install_mod_menu(game_dir: &str, mc_version: &str, loader_version: &str) -> Result<(), String> {
+pub fn install_mod_menu(
+    game_dir: &str,
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<(), String> {
     if mc_version != "1.21.11" {
-        return Err(format!("Mod Menu is only supported for Minecraft 1.21.11, not {mc_version}."));
+        return Err(format!(
+            "Mod Menu is only supported for Minecraft 1.21.11, not {mc_version}."
+        ));
     }
     if !safe_version(loader_version) {
         return Err("Invalid Fabric loader version for Mod Menu.".into());
@@ -162,11 +168,19 @@ pub fn install_mod_menu(game_dir: &str, mc_version: &str, loader_version: &str) 
         .into_iter()
         .flat_map(|version| version.files)
         .find(|file| file.filename.to_ascii_lowercase().ends_with(".jar"))
-        .ok_or_else(|| "Modrinth has no compatible Mod Menu jar for Minecraft 1.21.11.".to_string())?;
-    let expected_sha1 = file.hashes.sha1.as_deref()
+        .ok_or_else(|| {
+            "Modrinth has no compatible Mod Menu jar for Minecraft 1.21.11.".to_string()
+        })?;
+    let expected_sha1 = file
+        .hashes
+        .sha1
+        .as_deref()
         .filter(|value| value.len() == 40)
         .ok_or_else(|| "Modrinth returned an invalid Mod Menu SHA-1 checksum.".to_string())?;
-    let expected_sha512 = file.hashes.sha512.as_deref()
+    let expected_sha512 = file
+        .hashes
+        .sha512
+        .as_deref()
         .filter(|value| value.len() == 128)
         .ok_or_else(|| "Modrinth returned an invalid Mod Menu SHA-512 checksum.".to_string())?;
     if file.size.is_some_and(|size| size > 64 * 1024 * 1024) {
@@ -207,13 +221,22 @@ pub fn install_mod_menu(game_dir: &str, mc_version: &str, loader_version: &str) 
         }
         Ok(_) => {
             for entry in fs::read_dir(&mods_dir).ok().into_iter().flatten().flatten() {
-                if entry.file_name().to_string_lossy().to_ascii_lowercase().starts_with("modmenu") {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .starts_with("modmenu")
+                {
                     fs::remove_file(entry.path()).ok();
                 }
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("Could not inspect the Mod Menu destination: {error}")),
+        Err(error) => {
+            return Err(format!(
+                "Could not inspect the Mod Menu destination: {error}"
+            ))
+        }
     }
     paths::atomic_write(&destination, &jar)
 }
@@ -234,7 +257,12 @@ pub fn remove_mod_menu(game_dir: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not inspect the mods directory: {error}"))?
         .flatten()
     {
-        if entry.file_name().to_string_lossy().to_ascii_lowercase().starts_with("modmenu") {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .starts_with("modmenu")
+        {
             fs::remove_file(entry.path())
                 .map_err(|error| format!("Could not remove Mod Menu: {error}"))?;
         }

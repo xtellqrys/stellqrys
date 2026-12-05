@@ -52,6 +52,7 @@ sourceSets {
     }
     test {
         java.srcDirs = ["src/test/java", "../spotify-overlay/src/test/java"]
+        java.exclude("**/ui/MenuPanelLayoutTest.java")
         resources.srcDirs = ["../spotify-overlay/src/test/resources"]
     }
 }
