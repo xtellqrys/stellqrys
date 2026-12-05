@@ -21,6 +21,10 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Removed the "shaders" tab from 1.21.11 profile details.
 - Added launch cancellation stage checks and a Close action for launch errors.
 - Preserved the HTR theme, gradient and purple/pink accent styling.
+- Added a 1.21.11-only HTR main panel with back/forward/close controls, search, version footer and grouped left sections.
+- Added 1.21.11 Mods filters for All, Favorites, Performance, Visuals, HUD, Utility, Quality of Life and Other, with an automatic responsive card grid.
+- Updated the 1.21.11 per-mod options page to a full-width compact shared row layout.
+- Added a 1.21.11 HUD Studio override with right-side Settings/Designer tabs, right-panel sections and a selected-element toolbar with hide, lock and delete actions.
 
 ## Verified
 
