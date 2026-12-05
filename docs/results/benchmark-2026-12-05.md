@@ -2,11 +2,32 @@
 
 ## Status
 
-The measurement run stopped after the OLD launcher finally reached gameplay, but before benchmark measurements could be collected.
+The measurement run stopped before NEW benchmark measurements because the separate NEW game directory and NEW-profile setup could not be verified.
 
 No FPS, 1% low, Java RAM, Java CPU, launcher RAM, launcher idle CPU, or three-run medians/min/max values exist. No values are estimated or invented.
 
 ## Real observations
+
+### NEW launcher pre-launch verification
+
+- Release executable: `C:\Users\Admin\TanLauncher\stellqrys\src-tauri\target\release\htr-launcher.exe`
+- Observed release: `1.0.44`
+- The NEW launcher automatically uses Java 21 for HTR 1.21.11.
+- It selects:
+  `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot\bin\java.exe`
+- Source verification confirmed direct Fabric API installation in the launch path, independent of the Performance Pack:
+  `0.141.6+1.21.11`
+- No separate NEW benchmark game directory exists. `C:\Users\Admin\HTR-Benchmark` contains only `old-1.21.11`.
+- The NEW launcher profile was observed still pointing to the OLD directory, so no NEW benchmark run was started.
+
+### Bundled mods and client screen issues
+
+- The OLD log reports `Unable to open Mod Menu's Mods screen: Mod Menu is not installed`.
+- The HTR client title screen's Mods button cannot open its destination without Mod Menu; bundled mods are therefore not visible through that path.
+- The OLD log contains invalid-font/invalid-resource-path warnings for the custom HTR font resources. These correspond to glyphs and missing text rendering reported in the game:
+  - `tansclient:font/inter/InterVariable.ttf`
+  - `tansclient:font/fraktur/UnifrakturMaguntia-Book.ttf`
+- The OLD title/menu area was reported too high and was outside vanilla-height expectations. This was not benchmarked.
 
 ### Launcher updater
 
