@@ -357,63 +357,30 @@ export function PlayScreen() {
       const performancePack = getPerformancePackSettings(activeProfile);
       if (performancePack.enabled) {
         setLaunchProgress({ stage: 'Checking Performance Pack compatibility…', progress: 12 });
-        try {
-          const supported = getSupportedHtrVersion(selectedVersionId);
-          if (!supported) throw new Error('The selected Fabric profile is not supported.');
-          let timeoutId: ReturnType<typeof setTimeout> | undefined;
-          const packTimeout = new Promise<never>((_, reject) => {
-            timeoutId = setTimeout(
-              () => reject(new Error('Performance Pack check timed out after 90 seconds.')),
-              90_000,
+        const supported = getSupportedHtrVersion(selectedVersionId);
+        if (supported) {
+          void installPerformancePack(
+            gameDir,
+            supported.minecraftVersion,
+            supported.loaderVersion,
+            performancePackSelections(performancePack),
+          ).then((results) => {
+            const unavailable = results.filter((result) =>
+              result.status === 'skipped' || result.status === 'failed'
             );
-          });
-          let results;
-          try {
-            results = await Promise.race([
-              installPerformancePack(
-                gameDir,
-                supported.minecraftVersion,
-                supported.loaderVersion,
-                performancePackSelections(performancePack),
-              ),
-              packTimeout,
-            ]);
-          } finally {
-            if (timeoutId) clearTimeout(timeoutId);
-          }
-          const installedCount = results.filter((result) =>
-            result.status === 'installed' || result.status === 'cached'
-          ).length;
-          const unavailable = results.filter((result) =>
-            result.status === 'skipped' || result.status === 'failed'
-          );
-          addLog({
-            level: unavailable.length > 0 ? 'warn' : 'info',
-            message: `Performance Pack checked: ${installedCount} mod(s) ready`,
-            context: { results },
-          });
-          if (unavailable.length > 0) {
-            await showMessage({
-              title: 'Performance Pack Partially Available',
-              message: unavailable
-                .map((result) => `${result.name}: ${result.message || result.status}`)
-                .join('\n'),
-              kind: 'warning',
+            addLog({
+              level: unavailable.length > 0 ? 'warn' : 'info',
+              message: `Performance Pack checked: ${results.filter((result) =>
+                result.status === 'installed' || result.status === 'cached'
+              ).length} mod(s) ready`,
+              context: { results },
             });
-          }
-          throwIfLaunchCancelled();
-        } catch (error) {
-          throwIfLaunchCancelled();
-          const message = error instanceof Error ? error.message : String(error);
-          addLog({
-            level: 'warn',
-            message: 'Performance Pack could not be refreshed; launching without changing existing mods',
-            context: { error: message },
-          });
-          await showMessage({
-            title: 'Performance Pack Warning',
-            message: `${message}\nMinecraft will continue launching.`,
-            kind: 'warning',
+          }).catch((error) => {
+            addLog({
+              level: 'warn',
+              message: 'Performance Pack could not be refreshed; launch continues',
+              context: { error: error instanceof Error ? error.message : String(error) },
+            });
           });
         }
       }
