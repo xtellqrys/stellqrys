@@ -2,7 +2,13 @@ use crate::paths;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest as Sha1Digest, Sha1};
 use sha2::{Digest as Sha2Digest, Sha512};
-use std::{fs, io::Cursor, path::Path, time::SystemTime};
+use std::{
+    fs,
+    io::Cursor,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::SystemTime,
+};
 use zip::ZipArchive;
 
 const API_ROOT: &str = "https://api.modrinth.com";
@@ -336,6 +342,22 @@ pub fn install(
     fabric_loader_version: &str,
     selections: &[PerformancePackSelection],
 ) -> Result<Vec<PerformancePackResult>, String> {
+    install_with_progress(
+        game_dir,
+        minecraft_version,
+        fabric_loader_version,
+        selections,
+        |_, _, _| {},
+    )
+}
+
+pub fn install_with_progress(
+    game_dir: &str,
+    minecraft_version: &str,
+    fabric_loader_version: &str,
+    selections: &[PerformancePackSelection],
+    mut progress: impl FnMut(usize, usize, &str),
+) -> Result<Vec<PerformancePackResult>, String> {
     if !safe_version(minecraft_version) || !safe_version(fabric_loader_version) {
         return Err("Minecraft and Fabric Loader versions are invalid.".into());
     }
@@ -346,15 +368,57 @@ pub fn install(
     paths::ensure_directory(game)?;
     let manifest_path = game.join(".tanlauncher-performance-pack.json");
     let mut manifest = read_manifest(&manifest_path);
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("HTRLauncher/1.0.44 performance-pack")
-        .timeout(std::time::Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| format!("Could not initialize Modrinth client: {error}"))?;
+    let client = Arc::new(
+        reqwest::blocking::Client::builder()
+            .user_agent("HTRLauncher/1.0.44 performance-pack")
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|error| format!("Could not initialize Modrinth client: {error}"))?,
+    );
+    let resolved: Arc<Mutex<Vec<Option<Result<ResolvedMod, String>>>>> =
+        Arc::new(Mutex::new(vec![None; PACK_MODS.len()]));
+    let enabled_indexes: Vec<usize> = PACK_MODS
+        .iter()
+        .enumerate()
+        .filter_map(|(index, definition)| {
+            selections
+                .iter()
+                .find(|selection| selection.key == definition.key)
+                .is_none_or(|selection| selection.enabled)
+                .then_some(index)
+        })
+        .collect();
+    std::thread::scope(|scope| {
+        for batch in enabled_indexes.chunks(4) {
+            let workers: Vec<_> = batch
+                .iter()
+                .map(|index| {
+                    let index = *index;
+                    let definition = PACK_MODS[index];
+                    let resolved = Arc::clone(&resolved);
+                    let worker_client = Arc::clone(&client);
+                    scope.spawn(move || {
+                        let outcome = resolve_mod(&*worker_client, definition, minecraft_version)
+                            .map_err(|error| match error {
+                                InstallError::Unavailable(message)
+                                | InstallError::Failure(message) => message,
+                            });
+                        if let Ok(mut slots) = resolved.lock() {
+                            slots[index] = Some(outcome);
+                        }
+                    })
+                })
+                .collect();
+            for worker in workers {
+                let _ = worker.join();
+            }
+        }
+    });
     let mut results = Vec::new();
 
-    for definition in PACK_MODS {
+    for (index, definition) in PACK_MODS.iter().enumerate() {
+        progress(index + 1, PACK_MODS.len(), definition.name);
         let enabled = selections
             .iter()
             .find(|selection| selection.key == definition.key)
@@ -372,14 +436,16 @@ pub fn install(
             continue;
         }
 
+        let prefetched = resolved.lock().ok().and_then(|slots| slots[index].clone());
         let result = match install_one(
-            &client,
+            &*client,
             game,
             *definition,
             minecraft_version,
             fabric_loader_version,
             manifest.mods.get(definition.key).cloned(),
             &mut manifest,
+            prefetched,
         ) {
             Ok((version, file_name, sha512, from_cache)) => {
                 replace_managed_entry(game, &mut manifest, definition.key, &file_name, &sha512);
@@ -416,29 +482,57 @@ pub fn install(
     Ok(results)
 }
 
+fn retry_three<T, E, F>(mut operation: F) -> Result<T, E>
+where
+    F: FnMut() -> Result<T, E>,
+{
+    let mut last_error = None;
+    for attempt in 1..=3 {
+        match operation() {
+            Ok(value) => return Ok(value),
+            Err(error) => last_error = Some(error),
+        }
+        if attempt < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+        }
+    }
+    Err(last_error.expect("three retry attempts always produce a final error"))
+}
+
+#[derive(Clone)]
+struct ResolvedMod {
+    version: ProjectVersion,
+    file: ProjectFile,
+}
+
 enum InstallError {
     Unavailable(String),
     Failure(String),
 }
 
-fn install_one(
+fn get_with_retry(
     client: &reqwest::blocking::Client,
-    game: &Path,
+    url: &str,
+) -> Result<reqwest::blocking::Response, String> {
+    retry_three(|| {
+        client
+            .get(url)
+            .send()
+            .map_err(|error| format!("Modrinth request failed: {error}"))
+    })
+}
+
+fn resolve_mod(
+    client: &reqwest::blocking::Client,
     definition: PackMod,
     minecraft_version: &str,
-    loader_version: &str,
-    managed: Option<ManagedMod>,
-    manifest: &mut ManagedManifest,
-) -> Result<(String, String, String, bool), InstallError> {
+) -> Result<ResolvedMod, InstallError> {
     let url = format!(
         "{API_ROOT}/v2/project/{}/version?game_versions={}&loaders=%5B%22fabric%22%5D",
         definition.project_id,
         percent_encode_json_string(minecraft_version),
     );
-    let response = client
-        .get(url)
-        .send()
-        .map_err(|error| InstallError::Failure(format!("Modrinth request failed: {error}")))?;
+    let response = get_with_retry(client, &url).map_err(InstallError::Failure)?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(InstallError::Unavailable(
             "The Modrinth project is unavailable.".into(),
@@ -453,11 +547,39 @@ fn install_one(
     let versions: Vec<ProjectVersion> = response
         .json()
         .map_err(|error| InstallError::Failure(format!("Invalid Modrinth response: {error}")))?;
-    let Some(version) = select_version(versions, minecraft_version) else {
-        return Err(InstallError::Unavailable(format!(
-            "No listed Fabric build supports Minecraft {minecraft_version}."
-        )));
+    let version = select_version(versions, minecraft_version).ok_or_else(|| {
+        InstallError::Unavailable(format!(
+            "No listed Fabric build supports Minecraft {minecraft_version}.",
+        ))
+    })?;
+    let file = version
+        .files
+        .iter()
+        .find(|file| file.primary)
+        .or_else(|| version.files.first())
+        .cloned()
+        .ok_or_else(|| {
+            InstallError::Unavailable("The compatible Modrinth version has no files.".into())
+        })?;
+    Ok(ResolvedMod { version, file })
+}
+
+fn install_one(
+    client: &reqwest::blocking::Client,
+    game: &Path,
+    definition: PackMod,
+    minecraft_version: &str,
+    loader_version: &str,
+    managed: Option<ManagedMod>,
+    manifest: &mut ManagedManifest,
+    resolved: Option<Result<ResolvedMod, String>>,
+) -> Result<(String, String, String, bool), InstallError> {
+    let resolved = match resolved {
+        Some(Ok(resolved)) => resolved,
+        Some(Err(error)) => return Err(InstallError::Failure(error)),
+        None => resolve_mod(client, definition, minecraft_version)?,
     };
+    let version = resolved.version;
     if let Err(error) = install_required_dependencies(
         client,
         game,
@@ -468,17 +590,7 @@ fn install_one(
     ) {
         return Err(error);
     }
-    let Some(file) = version
-        .files
-        .iter()
-        .find(|file| file.primary)
-        .or_else(|| version.files.first())
-        .cloned()
-    else {
-        return Err(InstallError::Unavailable(
-            "The compatible Modrinth version has no files.".into(),
-        ));
-    };
+    let file = resolved.file;
     if !safe_mod_filename(&file.filename)
         || file
             .hashes
@@ -619,9 +731,7 @@ fn install_required_dependencies(
             "{API_ROOT}/v2/project/{project_id}/version?game_versions={}&loaders=%5B%22fabric%22%5D",
             percent_encode_json_string(minecraft_version),
         );
-        let response = client.get(url).send().map_err(|error| {
-            InstallError::Failure(format!("Could not resolve required dependency: {error}"))
-        })?;
+        let response = get_with_retry(client, &url).map_err(InstallError::Failure)?;
         if !response.status().is_success() {
             return Err(InstallError::Failure(format!(
                 "Could not resolve required dependency {project_id}: Modrinth returned HTTP {}.",
@@ -711,20 +821,24 @@ fn download_mod(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>
     {
         return Err("Modrinth files must come from cdn.modrinth.com over HTTPS.".into());
     }
-    let response = client
-        .get(parsed)
-        .send()
-        .map_err(|error| format!("Could not download Modrinth file: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("Mod download returned HTTP {}.", response.status()));
+    let mut last_error = None;
+    for attempt in 1..=3 {
+        match client.get(parsed.clone()).send() {
+            Ok(response) if response.status().is_success() => match response.bytes() {
+                Ok(bytes) if bytes.len() <= 64 * 1024 * 1024 => return Ok(bytes.to_vec()),
+                Ok(_) => return Err("The downloaded mod exceeds the 64 MiB safety limit.".into()),
+                Err(error) => last_error = Some(format!("Could not read Modrinth file: {error}")),
+            },
+            Ok(response) => {
+                last_error = Some(format!("Mod download returned HTTP {}.", response.status()))
+            }
+            Err(error) => last_error = Some(format!("Could not download Modrinth file: {error}")),
+        }
+        if attempt < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+        }
     }
-    let bytes = response
-        .bytes()
-        .map_err(|error| format!("Could not read Modrinth file: {error}"))?;
-    if bytes.len() > 64 * 1024 * 1024 {
-        return Err("The downloaded mod exceeds the 64 MiB safety limit.".into());
-    }
-    Ok(bytes.to_vec())
+    Err(last_error.unwrap_or_else(|| "Modrinth download failed after retries.".into()))
 }
 
 fn validate_fabric_jar(
@@ -1042,8 +1156,8 @@ fn percent_encode_json_string(value: &str) -> String {
 mod tests {
     use super::{
         clause_accepts, constraint_accepts, find_conflict, percent_encode_json_string, prune_cache,
-        remove_managed_mod, required_dependency_project_ids, safe_mod_filename, select_version,
-        validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
+        remove_managed_mod, required_dependency_project_ids, retry_three, safe_mod_filename,
+        select_version, validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
         ProjectDependency, ProjectFile, ProjectVersion, PACK_MODS,
     };
     use std::{fs, io::Write, time::SystemTime};
@@ -1205,6 +1319,21 @@ mod tests {
             required_dependency_project_ids(&version),
             vec!["fabric-api".to_string()]
         );
+    }
+
+    #[test]
+    fn retry_succeeds_after_slow_or_failed_attempts() {
+        let mut attempts = 0;
+        let result = retry_three(|| {
+            attempts += 1;
+            if attempts < 3 {
+                Err("slow or hanging network attempt")
+            } else {
+                Ok("resolved")
+            }
+        });
+        assert_eq!(attempts, 3);
+        assert_eq!(result, Ok("resolved"));
     }
 
     #[test]

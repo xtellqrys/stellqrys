@@ -289,6 +289,7 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
+    emit_launch_progress(&app, "Checking access", 5);
     #[cfg(debug_assertions)]
     if !dev_access_skip_enabled() {
         access::require_launch_access(&access_data_dir(&app)?)?;
@@ -592,9 +593,7 @@ async fn open_game_folder(game_dir: String, app: tauri::AppHandle) -> Result<(),
     require_access(&app)?;
     run_blocking(move || {
         let directory = std::path::PathBuf::from(game_dir);
-        if !directory.is_dir() {
-            return Err("The selected game folder does not exist yet.".to_string());
-        }
+        paths::ensure_directory(&directory)?;
         open::that(&directory).map_err(|error| format!("Could not open the game folder: {error}"))
     })
     .await?
@@ -809,12 +808,21 @@ async fn install_performance_pack(
     app: tauri::AppHandle,
 ) -> Result<Vec<performance_pack::PerformancePackResult>, String> {
     require_access(&app)?;
+    let progress_app = app.clone();
     run_blocking(move || {
-        performance_pack::install(
+        performance_pack::install_with_progress(
             &game_dir,
             &minecraft_version,
             &fabric_loader_version,
             &selections,
+            |current, total, name| {
+                let progress = 12 + ((current * 70) / total) as u8;
+                emit_launch_progress(
+                    &progress_app,
+                    &format!("Resolving mods {current}/{total}: {name}"),
+                    progress,
+                );
+            },
         )
     })
     .await?

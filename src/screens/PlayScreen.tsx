@@ -25,6 +25,7 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
+import { getPerformancePackSettings, performancePackSelections } from '../lib/performancePack';
 import {
   authenticateOffline,
   authenticateMicrosoft,
@@ -41,6 +42,7 @@ import {
   ensureJava21,
   getMinecraftReleaseArt,
   isMinecraftRunning,
+  installPerformancePack,
   showMessage,
   stopMinecraftGame,
 } from '../tauri-commands';
@@ -288,7 +290,11 @@ export function PlayScreen() {
       }, 200);
     });
     const timeout = new Promise<never>((_, reject) => {
-      timeoutId = window.setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+      timeoutId = window.setTimeout(() => {
+        requestLaunchCancel();
+        void cancelGameLaunch().catch(() => undefined);
+        reject(new Error(timeoutMessage));
+      }, timeoutMs);
     });
     try {
       return await Promise.race([operation, cancellation, timeout]);
@@ -381,6 +387,33 @@ export function PlayScreen() {
         ...getPerformanceJvmArgs(settings.game.performanceProfile, userJvmArgs),
       ];
       const memory = activeProfile?.memory || settings.game.defaultMemory;
+
+      const performancePack = getPerformancePackSettings(activeProfile);
+      if (performancePack.enabled && supportedHtrVersion) {
+        const stageStarted = performance.now();
+        setLaunchProgress({ stage: 'Resolving Performance Pack...', progress: 12 });
+        addLog({
+          level: 'info',
+          message: 'Launch stage: resolving Performance Pack',
+          context: { elapsedMs: 0, modCount: performancePackSelections(performancePack).length },
+        });
+        await waitForLaunchOperation(
+          installPerformancePack(
+            gameDir,
+            supportedHtrVersion.minecraftVersion,
+            supportedHtrVersion.loaderVersion,
+            performancePackSelections(performancePack),
+          ),
+          300_000,
+          'Performance Pack resolution timed out. Cancel and retry, or use Safe mode.',
+        );
+        throwIfLaunchCancelled();
+        addLog({
+          level: 'info',
+          message: 'Launch stage: Performance Pack resolved',
+          context: { elapsedMs: Math.round(performance.now() - stageStarted) },
+        });
+      }
 
       throwIfLaunchCancelled();
       const htrTheme = createHtrThemeConfig(

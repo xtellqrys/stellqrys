@@ -43,9 +43,21 @@ pub fn fetch_manifest() -> Result<VersionManifest, String> {
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
     validate_https_url(url)?;
-    download_manager::download_bytes(url, "", MAX_DOWNLOAD_BYTES, |url| {
-        validate_https_url(url.as_str())
-    })
+    let mut last_error = None;
+    for attempt in 1..=3 {
+        match download_manager::download_bytes(url, "", MAX_DOWNLOAD_BYTES, |url| {
+            validate_https_url(url.as_str())
+        }) {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "Download failed after retries.".into()))
 }
 
 pub fn validate_https_url(url: &str) -> Result<(), String> {

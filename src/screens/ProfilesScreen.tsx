@@ -10,10 +10,11 @@ import { TexturesScreen } from './TexturesScreen';
 import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { openLatestLog, openGameFolder, getLatestCrashReport, showMessage } from '../tauri-commands';
+import { openLatestLog, openGameFolder, getLatestCrashReport, getMinecraftDirectory, showMessage } from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
+  getVersionedGameDirectory,
   isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
@@ -59,6 +60,12 @@ export function ProfilesScreen() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
+  const resolveProfileGameDirectory = async (profile: GameProfile): Promise<string> => {
+    const baseDirectory = profile.gameDir.trim()
+      || settings.game.gameDirectory
+      || await getMinecraftDirectory();
+    return getVersionedGameDirectory(baseDirectory, getMinecraftVersion(profile.versionId));
+  };
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -329,8 +336,20 @@ export function ProfilesScreen() {
           )}
           {detailTab === 'logs' && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary" onClick={() => void openLatestLog(detailProfile.gameDir)}>Open latest log</button>
-              <button type="button" className="btn-secondary" onClick={() => void openGameFolder(detailProfile.gameDir)}>Open game folder</button>
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  await openLatestLog(await resolveProfileGameDirectory(detailProfile));
+                } catch (error) {
+                  await showMessage({ title: 'Could Not Open Latest Log', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+                }
+              }}>Open latest log</button>
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  await openGameFolder(await resolveProfileGameDirectory(detailProfile));
+                } catch (error) {
+                  await showMessage({ title: 'Could Not Open Game Folder', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+                }
+              }}>Open game folder</button>
               <button type="button" className="btn-secondary" onClick={async () => {
                 try {
                   const report = await getLatestCrashReport(detailProfile.gameDir);
