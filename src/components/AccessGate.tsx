@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { checkAccess, requestAccess, type AccessResponse } from '../tauri-commands';
 
+let devWarningLogged = false;
+
 type GateState = {
   loading: boolean;
   response: AccessResponse | null;
@@ -27,7 +29,13 @@ export function AccessGate({
   useEffect(() => {
     let disposed = false;
 
-    if (!isTauri()) {
+    if (import.meta.env.DEV && __HTR_DEV_VISUAL_CHECK__) {
+      if (!devWarningLogged) {
+        console.warn('DEV: access check skipped. This marker is unavailable in release builds.');
+        devWarningLogged = true;
+      }
+      onApproved(authorizationEpoch);
+    } else if (!isTauri()) {
       setState({
         loading: false,
         response: null,
@@ -61,7 +69,7 @@ export function AccessGate({
   useEffect(() => {
     if (!requested || state.response?.status !== 'pending' || state.response.authorized) return;
     let disposed = false;
-    let timer: number;
+    let timer: number | undefined;
     const poll = async () => {
       try {
         const response = await checkAccess();
@@ -80,12 +88,31 @@ export function AccessGate({
           }));
         }
       }
-      if (!disposed) timer = window.setTimeout(poll, 7000);
+      schedule();
     };
-    timer = window.setTimeout(poll, 7000);
+    const pause = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    const schedule = () => {
+      pause();
+      if (!disposed && !document.hidden && document.hasFocus()) {
+        timer = window.setTimeout(() => void poll(), 7000);
+      }
+    };
+    const onVisibility = () => schedule();
+    schedule();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', schedule);
+    window.addEventListener('blur', pause);
     return () => {
       disposed = true;
-      window.clearTimeout(timer);
+      pause();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', schedule);
+      window.removeEventListener('blur', pause);
     };
   }, [requested, state.response?.status, state.response?.authorized, authorizationEpoch, onApproved]);
 

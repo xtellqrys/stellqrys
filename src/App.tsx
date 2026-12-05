@@ -37,7 +37,14 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      {approved ? <AppShell /> : (
+      {approved ? (
+        <>
+          {import.meta.env.DEV && __HTR_DEV_VISUAL_CHECK__ && (
+            <div className="dev-access-banner" role="status">DEV: access check skipped</div>
+          )}
+          <AppShell />
+        </>
+      ) : (
         <AccessGate
           authorizationEpoch={authorizationEpoch}
           onApproved={markApproved}

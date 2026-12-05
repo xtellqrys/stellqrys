@@ -1,5 +1,29 @@
 # Access verification manual checklist
 
+## Development-only visual bypass
+
+Local UI development can explicitly set `HTR_DEV_SKIP_ACCESS=1` in the ignored `.env` file.
+Leave its value empty in `.env.example` and never enable it in a release environment.
+
+Gating:
+
+- Rust bypass branches and the environment-variable name are inside `cfg(debug_assertions)`.
+- Vite exposes only a compile-time boolean while building in development mode and no longer
+  exposes the variable name to application code.
+- The bypass never requests a machine ID, contacts the Worker, or writes a token/device row.
+- A `DEV: access check skipped` banner and one backend warning make the state explicit.
+
+Release verification:
+
+```powershell
+npm run tauri:build -- --no-bundle
+.\tools\ci\Verify-Release-No-DevAccess.ps1
+```
+
+The CI workflow runs the same scan against `dist` and the release executable and fails if the
+environment-variable name, dev label, or debug helper symbols are present. Do not use this
+bypass for access-flow tests or performance measurements; use a normal build for both.
+
 Use a test device and the existing Cloudflare admin page. Do not deploy or change the Worker
 while following this checklist.
 

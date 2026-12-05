@@ -116,7 +116,25 @@ fn restore_main_window(app: &tauri::AppHandle) {
 }
 
 fn require_access(app: &tauri::AppHandle) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    if dev_access_skip_enabled() {
+        return Ok(());
+    }
     access::require_access(&access_data_dir(app)?)
+}
+
+#[cfg(debug_assertions)]
+fn dev_access_skip_enabled() -> bool {
+    std::env::var("HTR_DEV_SKIP_ACCESS").as_deref() == Ok("1")
+}
+
+#[cfg(debug_assertions)]
+fn warn_dev_access_skipped() {
+    use std::sync::Once;
+    static WARN_ONCE: Once = Once::new();
+    WARN_ONCE.call_once(|| {
+        eprintln!("WARNING: DEV access check skipped. This path is unavailable in release builds.");
+    });
 }
 
 async fn run_blocking<T: Send + 'static>(
@@ -134,6 +152,14 @@ fn get_machine_id() -> Result<String, String> {
 
 #[tauri::command]
 async fn check_access(app: tauri::AppHandle) -> Result<access::AccessResponse, String> {
+    #[cfg(debug_assertions)]
+    if dev_access_skip_enabled() {
+        warn_dev_access_skipped();
+        return Ok(access::AccessResponse {
+            status: "approved".into(),
+            authorized: true,
+        });
+    }
     let data_dir = access_data_dir(&app)?;
     run_blocking(move || access::check_access(&data_dir)).await?
 }
@@ -143,6 +169,14 @@ async fn request_access(
     name: String,
     app: tauri::AppHandle,
 ) -> Result<access::AccessResponse, String> {
+    #[cfg(debug_assertions)]
+    if dev_access_skip_enabled() {
+        warn_dev_access_skipped();
+        return Ok(access::AccessResponse {
+            status: "approved".into(),
+            authorized: true,
+        });
+    }
     let data_dir = access_data_dir(&app)?;
     run_blocking(move || access::request_access(&data_dir, name)).await?
 }
@@ -258,6 +292,11 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
+    #[cfg(debug_assertions)]
+    if !dev_access_skip_enabled() {
+        access::require_launch_access(&access_data_dir(&app)?)?;
+    }
+    #[cfg(not(debug_assertions))]
     access::require_launch_access(&access_data_dir(&app)?)?;
     let app_data_dir = app
         .path()
