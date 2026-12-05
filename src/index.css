@@ -1829,6 +1829,25 @@ html.dark {
   height: 100%;
 }
 
+.dev-access-banner {
+  position: fixed;
+  z-index: 10000;
+  top: 6px;
+  left: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 55%, transparent);
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  box-shadow: var(--shadow-soft);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+}
+
 .startup-content--covered {
   visibility: hidden;
   opacity: 0;

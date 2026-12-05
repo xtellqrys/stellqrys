@@ -54,7 +54,14 @@ function formatPlaytime(seconds = 0): string {
 }
 
 export function ProfilesScreen() {
-  const { activeTab, setActiveTab, addLog, settings, setLaunchLogExpanded } = useAppStore();
+  const {
+    activeTab,
+    setActiveTab,
+    addLog,
+    settings,
+    setLaunchLogExpanded,
+    requestTrayPlay,
+  } = useAppStore();
   const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
   const { manifest } = useVersionStore();
   const { accounts } = useAccountStore();
@@ -385,7 +392,8 @@ export function ProfilesScreen() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
           {profiles.map((profile) => {
             const integrityCheck = integrityChecks[profile.id];
             return (
@@ -548,6 +556,45 @@ export function ProfilesScreen() {
             );
           })}
         </div>
+        {detailProfile && (
+          <aside className="glass-surface sticky top-5 rounded-lg border border-border p-4" aria-label="Selected version">
+            <p className="eyebrow">Selected version</p>
+            <div className="mt-3 flex items-center gap-2">
+              <span className="badge badge-primary">Fabric</span>
+              <span className="text-caption text-text-muted">
+                {getMinecraftVersion(detailProfile.versionId)}
+              </span>
+            </div>
+            <h2 className="mt-3 text-xl font-semibold">{detailProfile.name}</h2>
+            <p className="mt-1 text-caption text-text-muted">
+              {formatPlaytime(detailProfile.playtimeSeconds)} played · {detailProfile.sessionCount || 0} sessions
+            </p>
+            <div className="mt-5 grid gap-2">
+              <button
+                type="button"
+                className="btn-primary w-full justify-center"
+                onClick={() => {
+                  setActiveProfile(detailProfile.id);
+                  setActiveTab('play');
+                  requestTrayPlay();
+                }}
+              >
+                Launch
+              </button>
+              <button
+                type="button"
+                className="btn-secondary w-full justify-center"
+                onClick={() => document.getElementById('version-details')?.scrollIntoView({
+                  behavior: settings.reduceMotion ? 'auto' : 'smooth',
+                  block: 'start',
+                })}
+              >
+                View details
+              </button>
+            </div>
+          </aside>
+        )}
+        </div>
       )}
       </div>
       )}
@@ -569,6 +616,7 @@ export function ProfilesScreen() {
                 onClick={() => {
                   setActiveProfile(detailProfile.id);
                   setActiveTab('play');
+                  requestTrayPlay();
                 }}
               >
                 Launch

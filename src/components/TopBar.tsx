@@ -228,6 +228,8 @@ export function TopBar() {
               key={id}
               className={`topbar-primary-nav__item ${selected ? 'topbar-primary-nav__item--active' : ''}`}
               onClick={() => setActiveTab(id)}
+              aria-label={label}
+              title={label}
               aria-current={selected ? 'page' : undefined}
             >
               <Icon className="h-4 w-4" />

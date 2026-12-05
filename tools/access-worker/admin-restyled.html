@@ -274,9 +274,8 @@
       position: absolute;
       z-index: 5;
       bottom: calc(100% + 8px);
-      left: 0;
-      width: max-content;
-      max-width: min(500px, 70vw);
+      left: 50%;
+      width: min(500px, calc(100vw - 72px));
       padding: 7px 9px;
       border: 1px solid #514164;
       border-radius: 6px;
@@ -288,6 +287,7 @@
       overflow-wrap: anywhere;
       visibility: hidden;
       opacity: 0;
+      transform: translateX(-50%);
       transition: opacity .12s;
     }
 
@@ -386,6 +386,13 @@
       td, th { padding-inline: 10px; }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
     @media (max-width: 720px) {
       .shell { width: min(100% - 20px, 620px); margin: 10px auto; padding: 17px; }
       .topbar { align-items: stretch; flex-direction: column; gap: 16px; }
@@ -397,7 +404,7 @@
       thead { display: none; }
       tr {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 0 12px;
         margin-bottom: 10px;
         padding: 12px;
@@ -412,6 +419,12 @@
         padding: 7px 0;
         border: 0;
       }
+      .machine { width: 100%; }
+      .machine-button {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       td::before {
         display: block;
         margin-bottom: 5px;
@@ -425,7 +438,7 @@
       td[data-label="Actions"] { grid-column: 1 / -1; margin-top: 3px; padding-top: 12px; border-top: 1px solid #2e243a; }
       .empty-cell { grid-column: 1 / -1; padding: 34px 14px; }
       .empty-cell::before { content: none; }
-      .id-tooltip { max-width: calc(100vw - 72px); }
+      .id-tooltip { display: none; }
       .action { flex: 1 0 auto; padding: 8px 10px; }
       .footer { align-items: flex-start; flex-direction: column; gap: 4px; }
     }

@@ -37,6 +37,7 @@ export function UpdateBanner() {
   useEffect(() => {
     let active = true;
     let checking = false;
+    let interval: number | undefined;
     dismissedVersionRef.current = getDismissedVersion();
 
     const check = async () => {
@@ -58,11 +59,29 @@ export function UpdateBanner() {
       }
     };
 
-    void check();
-    const interval = window.setInterval(() => void check(), UPDATE_CHECK_INTERVAL_MS);
+    const pause = () => {
+      if (interval !== undefined) {
+        window.clearInterval(interval);
+        interval = undefined;
+      }
+    };
+    const resume = () => {
+      pause();
+      if (!active || document.hidden || !document.hasFocus()) return;
+      void check();
+      interval = window.setInterval(() => void check(), UPDATE_CHECK_INTERVAL_MS);
+    };
+    const onVisibility = () => resume();
+    resume();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', resume);
+    window.addEventListener('blur', pause);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      pause();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('blur', pause);
     };
   }, []);
 

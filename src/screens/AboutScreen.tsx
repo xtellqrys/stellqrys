@@ -65,7 +65,7 @@ export function AboutScreen() {
             </div>
             <div>
               <p className="text-caption text-text-muted">License</p>
-              <p className="font-medium">MIT</p>
+              <p className="font-medium">Not selected</p>
             </div>
             <div>
               <p className="text-caption text-text-muted">Platform</p>
