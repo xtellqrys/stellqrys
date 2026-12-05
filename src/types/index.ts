@@ -1,0 +1,237 @@
+import type { ThemeBackground, ThemeId } from '../lib/themes';
+
+export interface Account {
+  id: string;
+  type: 'microsoft' | 'mojang' | 'offline';
+  username: string;
+  localSkin?: {
+    path: string;
+    fileName: string;
+    variant: 'classic' | 'slim';
+  };
+  skinVariant?: 'classic' | 'slim';
+  uuid?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  profile?: {
+    name: string;
+    skins: Array<{ url: string; variant: 'classic' | 'slim' }>;
+    capes: Array<{ url: string; alias: string }>;
+  };
+  isActive: boolean;
+}
+
+export interface GameVersion {
+  id: string;
+  type: 'release' | 'snapshot' | 'old_beta' | 'old_alpha';
+  releaseTime: string;
+  time: string;
+  url: string;
+  assets?: string;
+  assetIndex?: {
+    id: string;
+    url: string;
+  };
+  downloads?: {
+    client?: { url: string; sha1: string; size: number };
+    server?: { url: string; sha1: string; size: number };
+  };
+  libraries?: Array<{
+    name: string;
+    downloads: { artifact: { url: string; path: string; sha1: string; size: number } };
+    rules?: Array<{ action: 'allow' | 'disallow'; os?: { name: string } }>;
+  }>;
+  mainClass?: string;
+  arguments?: {
+    game: Array<string | { rules: Array<{ action: 'allow' | 'disallow'; os?: { name: string } }>; value: string[] }>;
+    jvm: Array<string | { rules: Array<{ action: 'allow' | 'disallow'; os?: { name: string } }>; value: string[] }>;
+  };
+}
+
+export interface VersionManifest {
+  latest: {
+    release: string;
+    snapshot: string;
+  };
+  versions: Array<{
+    id: string;
+    type: string;
+    url: string;
+    time: string;
+    releaseTime: string;
+  }>;
+}
+
+export interface GameProfile {
+  id: string;
+  name: string;
+  versionId: string;
+  // [ADDED] Optional to keep existing persisted profiles backward-compatible.
+  accountId?: string | null;
+  gameDir: string;
+  javaArgs: string;
+  memory: {
+    min: number;
+    max: number;
+  };
+  resolution?: {
+    width: number;
+    height: number;
+  };
+  playtimeSeconds?: number;
+  resourcePacks: string[];
+  isDefault: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TexturePack {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  isZip: boolean;
+  packFormat: number;
+  isValid: boolean;
+  isEnabled: boolean;
+  icon?: string;
+}
+
+export interface MusicTrack {
+  id: string;
+  name: string;
+  path: string;
+  isDefault: boolean;
+  duration?: number;
+}
+
+export interface MediaBridgeConfig {
+  port: number;
+  token: string;
+}
+
+export interface MediaSource {
+  id: string;
+  name: string;
+}
+
+export interface SystemMediaState {
+  supported: boolean;
+  active: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  sourceId: string;
+  sourceName: string;
+  sources: MediaSource[];
+  durationMs: number;
+  positionMs: number;
+  isPlaying: boolean;
+  canPlayPause: boolean;
+  canSkipNext: boolean;
+  canSkipPrevious: boolean;
+  canSeek: boolean;
+  artworkKey: string;
+  artworkBase64: string | null;
+}
+
+export interface AppSettings {
+  theme: ThemeId;
+  reduceMotion: boolean;
+  glassIntensity: 'low' | 'medium' | 'high';
+  solidMode: boolean;
+  uiScale: number;
+  density: 'comfortable' | 'compact';
+  animatedBackground: boolean;
+  backgroundIntensity: number;
+  backgroundSpeed: number;
+  lowPowerMode: boolean;
+  showStartupAnimation: boolean;
+  discordRichPresenceEnabled: boolean;
+  newsFeedUrl?: string;
+  background: ThemeBackground;
+  music: {
+    enabled: boolean;
+    showPlayer: boolean;
+    volume: number;
+    trackId: string;
+    autoPauseOnLaunch: boolean;
+    autoPauseOnHidden: boolean;
+  };
+  game: {
+    javaPath: string;
+    defaultMemory: { min: number; max: number };
+    customJvmArgs: string;
+    gameDirectory: string;
+    performanceProfile: 'balanced' | 'max-fps' | 'low-end';
+    applyLauncherTheme: boolean;
+  };
+  window: {
+    width: number;
+    height: number;
+    isMaximized: boolean;
+    afterLaunch: 'stay' | 'minimize' | 'tray' | 'close';
+    reopenOnGameExit: boolean;
+  };
+}
+
+export interface DownloadItem {
+  id: string;
+  name: string;
+  url: string;
+  status: 'queued' | 'downloading' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  downloadedBytes: number;
+  totalBytes: number | null;
+  bytesPerSecond: number;
+  error: string | null;
+}
+
+export interface IntegrityReport {
+  versionId: string;
+  checkedFiles: number;
+  corruptFiles: string[];
+}
+
+export interface IntegrityProgress {
+  versionId: string;
+  completedFiles: number;
+  totalFiles: number;
+}
+
+export interface LaunchLogEntry {
+  id: string;
+  timestamp: number;
+  level: 'info' | 'warn' | 'error' | 'debug';
+  message: string;
+  context?: Record<string, unknown>;
+}
+
+export interface LaunchOptions {
+  account: Account;
+  version: GameVersion;
+  profile: GameProfile;
+  texturePack?: TexturePack;
+  javaPath?: string;
+  jvmArgs?: string[];
+  gameDir?: string;
+}
+
+export interface DiagnosticData {
+  logs: LaunchLogEntry[];
+  config: AppSettings;
+  version: string;
+  platform: string;
+  timestamp: number;
+  accounts: Omit<Account, 'accessToken' | 'refreshToken'>[];
+  profiles: GameProfile[];
+  texturePacks: TexturePack[];
+}
+
+// [ADDED] Mods is a first-class navigation destination.
+export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
+
+export interface OnboardingState {
+  step: 'welcome' | 'account' | 'version' | 'texturePack' | 'music' | 'theme' | 'finish' | 'complete';
+  completedSteps: string[];
+}

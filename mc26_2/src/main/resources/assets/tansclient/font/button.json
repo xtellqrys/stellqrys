@@ -1,0 +1,19 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "tansclient:roboto-medium.ttf",
+      "size": 8.5,
+      "oversample": 8.0,
+      "shift": [0.0, 0.0]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:uniform"
+    }
+  ]
+}

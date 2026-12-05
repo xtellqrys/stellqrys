@@ -1,0 +1,62 @@
+name: Publish HTR Launcher
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify release tag matches app version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $packageVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $packageLockVersion = (Select-String -Path package-lock.json -Pattern '^\s*"version": "([^"]+)"' |
+            Select-Object -First 1).Matches.Groups[1].Value
+          $cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"' |
+            Select-Object -First 1).Matches.Groups[1].Value
+          $cargoLock = Get-Content src-tauri/Cargo.lock -Raw
+          $cargoLockMatch = [regex]::Match($cargoLock, '(?ms)^\[\[package\]\]\r?\nname = "htr-launcher"\r?\nversion = "([^"]+)"')
+          if (-not $cargoLockMatch.Success) {
+            throw "Could not read the htr-launcher package version from src-tauri/Cargo.lock."
+          }
+          $cargoLockVersion = $cargoLockMatch.Groups[1].Value
+          $versions = @($packageVersion, $packageLockVersion, $cargoVersion, $cargoLockVersion)
+          if ($versions | Where-Object { $_ -ne $version }) {
+            throw "Launcher version metadata must all match src-tauri/tauri.conf.json version $version."
+          }
+          if ($env:RELEASE_TAG -ne "v$version") {
+            throw "Release tag $env:RELEASE_TAG must match app version v$version."
+          }
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: HTR Launcher ${{ github.ref_name }}
+          releaseBody: "Signed Windows installers and updater metadata for HTR Launcher."
+          releaseDraft: true
+          prerelease: false
+          uploadUpdaterJson: true

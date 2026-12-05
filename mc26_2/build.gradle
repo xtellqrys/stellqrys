@@ -1,0 +1,99 @@
+plugins {
+    id "net.fabricmc.fabric-loom" version "1.17.21"
+}
+
+version = "${project.mod_version}+mc${project.minecraft_26_2}"
+group = project.maven_group
+
+base {
+    archivesName = "tansclient"
+}
+
+sourceSets {
+    main {
+        java.srcDirs = ["src/main/java"]
+        java.exclude(
+                "**/config/ThemeConfig.java",
+                "**/util/CpsCounter.java",
+                "**/util/FrameBenchmark.java",
+                "**/util/PerformanceHistoryStore.java",
+                "**/waypoint/Waypoint.java"
+        )
+    }
+    test {
+        java.srcDirs = ["src/test/java"]
+    }
+}
+
+configurations {
+    fabricApiBundle
+}
+
+dependencies {
+    implementation project(":common")
+    minecraft "com.mojang:minecraft:${project.minecraft_26_2}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_26_2}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_26_2}"
+    implementation "org.lwjgl:lwjgl-tinyfd:3.3.3"
+    include "org.lwjgl:lwjgl-tinyfd:3.3.3"
+    [
+            "natives-linux",
+            "natives-linux-arm64",
+            "natives-macos",
+            "natives-macos-arm64",
+            "natives-windows",
+            "natives-windows-arm64",
+            "natives-windows-x86"
+    ].each { classifier ->
+        include "org.lwjgl:lwjgl-tinyfd:3.3.3:${classifier}"
+    }
+    fabricApiBundle "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_26_2}"
+    testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+def fabricApiModulesDirectory = layout.buildDirectory.dir("fabric-api-modules")
+
+tasks.register("extractFabricApiModules", Sync) {
+    from({
+        configurations.fabricApiBundle.files.collect { zipTree(it) }
+    }) {
+        include "META-INF/jars/*.jar"
+        eachFile { fileDetails -> fileDetails.path = fileDetails.name }
+        includeEmptyDirs = false
+    }
+    into(fabricApiModulesDirectory)
+}
+
+sourceSets.main.compileClasspath += files(fileTree(fabricApiModulesDirectory))
+sourceSets.main.runtimeClasspath += files(fileTree(fabricApiModulesDirectory))
+
+tasks.withType(JavaCompile).configureEach {
+    dependsOn("extractFabricApiModules")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "minecraft_version", project.minecraft_26_2
+    filesMatching("fabric.mod.json") {
+        expand(
+                "version": project.version,
+                "minecraft_version": project.minecraft_26_2
+        )
+    }
+}
+
+jar {
+    from(project(":common").sourceSets.main.output)
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
