@@ -26,6 +26,7 @@ sourceSets {
                 "ui/BackgroundManager.java",
                 "ui/InstalledModsScreen.java",
                 "ui/ModuleMenuScreen.java",
+                "ui/ModuleOptionsScreen.java",
                 "ui/UiScreenTheme.java",
                 "ui/UiText.java",
                 "ui/UiTheme.java"
