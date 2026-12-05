@@ -93,6 +93,7 @@ export function AboutScreen() {
                 <li>Minecraft version selection via Mojang API</li>
                 <li>Custom texture pack support</li>
                 <li>Modrinth mod search and Fabric loader setup</li>
+                <li>Verified 1.21.11 Fabric Performance Pack presets and Safe mode</li>
                 <li>Theme customization ({themeOptions.map((theme) => theme.label).join(', ')})</li>
                 <li>Profile management</li>
                 <li>Live launch logging</li>

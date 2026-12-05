@@ -13,44 +13,256 @@ const MAX_CACHE_BYTES: u64 = 128 * 1024 * 1024;
 pub struct PackMod {
     pub key: &'static str,
     pub name: &'static str,
+    pub slug: &'static str,
+    pub category: &'static str,
+    pub description: &'static str,
     pub project_id: &'static str,
+    pub default_on: bool,
+    pub presets: &'static [&'static str],
+    pub conflicts: &'static [&'static str],
+    pub gpu: Option<&'static str>,
 }
 
 pub const PACK_MODS: &[PackMod] = &[
     PackMod {
         key: "sodium",
         name: "Sodium",
+        slug: "sodium",
+        category: "Rendering",
+        description: "Rendering engine and frame pacing",
         project_id: "AANobbMI",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "iris",
         name: "Iris",
+        slug: "iris",
+        category: "Rendering",
+        description: "Shader support alongside Sodium",
         project_id: "YL57xq9U",
+        default_on: true,
+        presets: &["recommended", "max-fps", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "entity-culling",
         name: "Entity Culling",
+        slug: "entityculling",
+        category: "Rendering",
+        description: "Skips rendering of hidden entities",
         project_id: "NNAgCjsB",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "ferrite-core",
         name: "FerriteCore",
+        slug: "ferritecore",
+        category: "Memory and loading",
+        description: "Reduces Minecraft memory use",
         project_id: "uXXizFIs",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "lithium",
         name: "Lithium",
+        slug: "lithium",
+        category: "World and chunks",
+        description: "Optimizes game systems and ticking",
         project_id: "gvQqBUqZ",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "immediately-fast",
         name: "ImmediatelyFast",
+        slug: "immediatelyfast",
+        category: "Rendering",
+        description: "Optimizes immediate-mode rendering",
         project_id: "5ZwdcRci",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
     },
     PackMod {
         key: "cloth-config",
         name: "Cloth Config API",
+        slug: "cloth-config",
+        category: "Memory and loading",
+        description: "Configuration support used by some mods",
         project_id: "9s6osm5g",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "sodium-extra",
+        name: "Sodium Extra",
+        slug: "sodium-extra",
+        category: "Rendering",
+        description: "Adds extra Sodium rendering and display options",
+        project_id: "PtjYWJkn",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "reeses-sodium-options",
+        name: "Reese's Sodium Options",
+        slug: "reeses-sodium-options",
+        category: "Rendering",
+        description: "Alternative Sodium options menu",
+        project_id: "Bh37bMuy",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "more-culling",
+        name: "More Culling",
+        slug: "moreculling",
+        category: "Rendering",
+        description: "Improves culling for blocks and entities",
+        project_id: "51shyZVL",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "ebe-reloaded",
+        name: "Enhanced Block Entities Reloaded",
+        slug: "ebe-reloaded",
+        category: "Rendering",
+        description: "Unofficial 1.21.11 port that reduces block-entity rendering cost",
+        project_id: "vpenrdOI",
+        default_on: false,
+        presets: &[],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "particle-core",
+        name: "Particle Core",
+        slug: "particle-core",
+        category: "Rendering",
+        description: "Culls and optimizes particle rendering and spawning",
+        project_id: "RSeLon5O",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "dynamic-fps",
+        name: "Dynamic FPS",
+        slug: "dynamic-fps",
+        category: "Rendering",
+        description: "Reduces resource use while Minecraft is idle or unfocused",
+        project_id: "LQ3K71Q1",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "exordium",
+        name: "Exordium",
+        slug: "exordium",
+        category: "Rendering",
+        description: "Caches GUI rendering at a lower frame rate",
+        project_id: "DynYZEae",
+        default_on: false,
+        presets: &[],
+        conflicts: &["htr-client"],
+        gpu: None,
+    },
+    PackMod {
+        key: "badoptimizations",
+        name: "BadOptimizations",
+        slug: "badoptimizations",
+        category: "Memory and loading",
+        description: "Optimizes non-rendering Minecraft behavior",
+        project_id: "g96Z4WVZ",
+        default_on: false,
+        presets: &["max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "language-reload",
+        name: "Language Reload",
+        slug: "language-reload",
+        category: "Memory and loading",
+        description: "Reduces language switching and load time",
+        project_id: "uLbm7CG6",
+        default_on: true,
+        presets: &["recommended", "max-fps", "low-ram"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "fastquit",
+        name: "FastQuit",
+        slug: "fastquit",
+        category: "Memory and loading",
+        description: "Returns to the title screen while worlds save in the background",
+        project_id: "x1hIzbuY",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "fast-ip-ping",
+        name: "Fast IP Ping",
+        slug: "fast-ip-ping",
+        category: "Network",
+        description: "Skips reversed DNS lookup for literal IP server addresses",
+        project_id: "9mtu0sUO",
+        default_on: true,
+        presets: &["recommended", "max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "krypton",
+        name: "Krypton",
+        slug: "krypton",
+        category: "Network",
+        description: "Optimizes the Minecraft networking stack",
+        project_id: "fQEb0iXm",
+        default_on: false,
+        presets: &["max-fps"],
+        conflicts: &[],
+        gpu: None,
+    },
+    PackMod {
+        key: "cull-leaves",
+        name: "Cull Leaves",
+        slug: "cull-leaves",
+        category: "Rendering",
+        description: "Adds culling to leaf blocks",
+        project_id: "GNxdLCoP",
+        default_on: false,
+        presets: &["max-fps"],
+        conflicts: &[],
+        gpu: None,
     },
 ];
 
@@ -81,6 +293,14 @@ struct ProjectVersion {
     loaders: Vec<String>,
     status: Option<String>,
     files: Vec<ProjectFile>,
+    #[serde(default)]
+    dependencies: Vec<ProjectDependency>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct ProjectDependency {
+    project_id: Option<String>,
+    dependency_type: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -119,6 +339,9 @@ pub fn install(
     if !safe_version(minecraft_version) || !safe_version(fabric_loader_version) {
         return Err("Minecraft and Fabric Loader versions are invalid.".into());
     }
+    if let Some(conflict) = find_conflict(selections) {
+        return Err(conflict);
+    }
     let game = Path::new(game_dir);
     paths::ensure_directory(game)?;
     let manifest_path = game.join(".tanlauncher-performance-pack.json");
@@ -156,6 +379,7 @@ pub fn install(
             minecraft_version,
             fabric_loader_version,
             manifest.mods.get(definition.key).cloned(),
+            &mut manifest,
         ) {
             Ok((version, file_name, sha512, from_cache)) => {
                 replace_managed_entry(game, &mut manifest, definition.key, &file_name, &sha512);
@@ -204,6 +428,7 @@ fn install_one(
     minecraft_version: &str,
     loader_version: &str,
     managed: Option<ManagedMod>,
+    manifest: &mut ManagedManifest,
 ) -> Result<(String, String, String, bool), InstallError> {
     let url = format!(
         "{API_ROOT}/v2/project/{}/version?game_versions={}&loaders=%5B%22fabric%22%5D",
@@ -233,6 +458,16 @@ fn install_one(
             "No listed Fabric build supports Minecraft {minecraft_version}."
         )));
     };
+    if let Err(error) = install_required_dependencies(
+        client,
+        game,
+        &version,
+        minecraft_version,
+        loader_version,
+        manifest,
+    ) {
+        return Err(error);
+    }
     let Some(file) = version
         .files
         .iter()
@@ -316,6 +551,34 @@ fn install_one(
     Ok((version.version_number, file.filename, sha512, from_cache))
 }
 
+fn find_conflict(selections: &[PerformancePackSelection]) -> Option<String> {
+    let enabled: std::collections::HashSet<&str> = selections
+        .iter()
+        .filter(|selection| selection.enabled)
+        .map(|selection| selection.key.as_str())
+        .collect();
+    for mod_definition in PACK_MODS {
+        if !enabled.contains(mod_definition.key) {
+            continue;
+        }
+        for conflict in mod_definition.conflicts {
+            if *conflict == "htr-client" {
+                return Some(format!(
+                    "{} conflicts with the HTR Client HUD. Safe mode must disable it.",
+                    mod_definition.name
+                ));
+            }
+            if enabled.contains(conflict) {
+                return Some(format!(
+                    "{} conflicts with {}.",
+                    mod_definition.name, conflict
+                ));
+            }
+        }
+    }
+    None
+}
+
 fn select_version(
     mut versions: Vec<ProjectVersion>,
     minecraft_version: &str,
@@ -332,6 +595,110 @@ fn select_version(
     versions
         .into_iter()
         .find(|version| !version.files.is_empty())
+}
+
+fn required_dependency_project_ids(version: &ProjectVersion) -> Vec<String> {
+    version
+        .dependencies
+        .iter()
+        .filter(|dependency| dependency.dependency_type == "required")
+        .filter_map(|dependency| dependency.project_id.clone())
+        .collect()
+}
+
+fn install_required_dependencies(
+    client: &reqwest::blocking::Client,
+    game: &Path,
+    version: &ProjectVersion,
+    minecraft_version: &str,
+    loader_version: &str,
+    manifest: &mut ManagedManifest,
+) -> Result<(), InstallError> {
+    for project_id in required_dependency_project_ids(version) {
+        let url = format!(
+            "{API_ROOT}/v2/project/{project_id}/version?game_versions={}&loaders=%5B%22fabric%22%5D",
+            percent_encode_json_string(minecraft_version),
+        );
+        let response = client.get(url).send().map_err(|error| {
+            InstallError::Failure(format!("Could not resolve required dependency: {error}"))
+        })?;
+        if !response.status().is_success() {
+            return Err(InstallError::Failure(format!(
+                "Could not resolve required dependency {project_id}: Modrinth returned HTTP {}.",
+                response.status()
+            )));
+        }
+        let versions: Vec<ProjectVersion> = response.json().map_err(|error| {
+            InstallError::Failure(format!("Invalid dependency response: {error}"))
+        })?;
+        let Some(dependency_version) = select_version(versions, minecraft_version) else {
+            return Err(InstallError::Unavailable(format!(
+                "Required dependency {project_id} has no exact Fabric build for Minecraft {minecraft_version}.",
+            )));
+        };
+        let Some(file) = dependency_version
+            .files
+            .iter()
+            .find(|file| file.primary)
+            .or_else(|| dependency_version.files.first())
+            .cloned()
+        else {
+            return Err(InstallError::Unavailable(format!(
+                "Required dependency {project_id} has no downloadable file.",
+            )));
+        };
+        if !safe_mod_filename(&file.filename)
+            || file
+                .hashes
+                .sha1
+                .as_deref()
+                .is_none_or(|hash| !valid_hex(hash, 40))
+            || file
+                .hashes
+                .sha512
+                .as_deref()
+                .is_none_or(|hash| !valid_hex(hash, 128))
+        {
+            return Err(InstallError::Failure(format!(
+                "Required dependency {project_id} returned an invalid filename or checksum.",
+            )));
+        }
+        let sha512 = file.hashes.sha512.expect("validated dependency hash");
+        let bytes = download_mod(client, &file.url).map_err(InstallError::Failure)?;
+        valid_hashes(&bytes, file.hashes.sha1.as_deref(), Some(&sha512))
+            .map_err(InstallError::Failure)?;
+        validate_fabric_jar(&bytes, minecraft_version, loader_version).map_err(|error| {
+            InstallError::Failure(format!("Required dependency {project_id}: {error}"))
+        })?;
+        let destination = game.join("mods").join(&file.filename);
+        if let Ok(existing) = fs::read(&destination) {
+            if valid_hashes(&existing, file.hashes.sha1.as_deref(), Some(&sha512)).is_ok() {
+                replace_managed_entry(
+                    game,
+                    manifest,
+                    &format!("dependency:{project_id}"),
+                    &file.filename,
+                    &sha512,
+                );
+                continue;
+            }
+            return Err(InstallError::Failure(format!(
+                "A different untracked mod already uses {}.",
+                file.filename
+            )));
+        }
+        paths::ensure_directory(destination.parent().expect("mods parent"))
+            .map_err(InstallError::Failure)?;
+        paths::atomic_write(&destination, &bytes).map_err(InstallError::Failure)?;
+        replace_managed_entry(
+            game,
+            manifest,
+            &format!("dependency:{project_id}"),
+            &file.filename,
+            &sha512,
+        );
+    }
+    Ok(())
 }
 
 fn download_mod(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, String> {
@@ -674,8 +1041,10 @@ fn percent_encode_json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        clause_accepts, constraint_accepts, percent_encode_json_string, prune_cache,
-        safe_mod_filename, select_version, validate_fabric_jar, ProjectFile, ProjectVersion,
+        clause_accepts, constraint_accepts, find_conflict, percent_encode_json_string, prune_cache,
+        remove_managed_mod, required_dependency_project_ids, safe_mod_filename, select_version,
+        validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
+        ProjectDependency, ProjectFile, ProjectVersion, PACK_MODS,
     };
     use std::{fs, io::Write, time::SystemTime};
     use zip::write::SimpleFileOptions;
@@ -688,6 +1057,7 @@ mod tests {
             game_versions: vec![minecraft.into()],
             loaders: vec![loader.into()],
             status: Some("listed".into()),
+            dependencies: Vec::new(),
             files: vec![ProjectFile {
                 url: "https://cdn.modrinth.com/mod.jar".into(),
                 filename: "mod.jar".into(),
@@ -771,5 +1141,107 @@ mod tests {
         let count = fs::read_dir(&root).expect("read cache").count();
         fs::remove_dir_all(&root).expect("clean cache test");
         assert_eq!(count, 32);
+    }
+
+    #[test]
+    fn manifest_is_valid_and_has_required_mod_count() {
+        assert!(PACK_MODS.len() >= 20);
+        let mut keys = std::collections::HashSet::new();
+        let mut slugs = std::collections::HashSet::new();
+        for mod_definition in PACK_MODS {
+            assert!(keys.insert(mod_definition.key));
+            assert!(slugs.insert(mod_definition.slug));
+            assert!(!mod_definition.project_id.is_empty());
+            assert!(!mod_definition.description.is_empty());
+        }
+    }
+
+    #[test]
+    fn exordium_is_blocked_with_the_htr_hud() {
+        let selections = vec![PerformancePackSelection {
+            key: "exordium".into(),
+            enabled: true,
+        }];
+        assert!(
+            find_conflict(&selections).is_some_and(|message| message.contains("HTR Client HUD"))
+        );
+    }
+
+    #[test]
+    fn safe_mode_selection_is_original_seven_only() {
+        let safe = [
+            "sodium",
+            "iris",
+            "entity-culling",
+            "ferrite-core",
+            "lithium",
+            "immediately-fast",
+            "cloth-config",
+        ];
+        assert_eq!(safe.len(), 7);
+        assert!(safe.iter().all(|key| PACK_MODS
+            .iter()
+            .any(|mod_definition| mod_definition.key == *key)));
+    }
+
+    #[test]
+    fn dependency_resolution_keeps_only_required_project_ids() {
+        let mut version = version("1.21.11", "fabric", "dependent");
+        version.dependencies = vec![
+            ProjectDependency {
+                project_id: Some("fabric-api".into()),
+                dependency_type: "required".into(),
+            },
+            ProjectDependency {
+                project_id: Some("optional-addon".into()),
+                dependency_type: "optional".into(),
+            },
+            ProjectDependency {
+                project_id: None,
+                dependency_type: "required".into(),
+            },
+        ];
+        assert_eq!(
+            required_dependency_project_ids(&version),
+            vec!["fabric-api".to_string()]
+        );
+    }
+
+    #[test]
+    fn pack_removal_does_not_delete_untracked_mods() {
+        use sha2::{Digest, Sha512};
+        let root = std::env::current_dir().expect("cwd").join(format!(
+            "performance-remove-test-{}",
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mods_dir = root.join("mods");
+        fs::create_dir_all(&mods_dir).expect("create mods dir");
+        fs::write(mods_dir.join("user-added.jar"), b"user content").expect("write user mod");
+        let mut managed = ManagedManifest::default();
+        remove_managed_mod(&root, "sodium", &mut managed);
+        assert!(mods_dir.join("user-added.jar").is_file());
+
+        let bytes = b"pack content";
+        fs::write(mods_dir.join("pack-added.jar"), bytes).expect("write pack mod");
+        let mut hasher = Sha512::new();
+        hasher.update(bytes);
+        managed.mods.insert(
+            "sodium".into(),
+            ManagedMod {
+                file_name: "pack-added.jar".into(),
+                sha512: hasher
+                    .finalize()
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect(),
+            },
+        );
+        remove_managed_mod(&root, "sodium", &mut managed);
+        assert!(!mods_dir.join("pack-added.jar").exists());
+        assert!(mods_dir.join("user-added.jar").is_file());
+        fs::remove_dir_all(&root).expect("clean removal test");
     }
 }

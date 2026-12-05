@@ -20,6 +20,8 @@ import {
 import {
   getPerformancePackSettings,
   PERFORMANCE_PACK_MODS,
+  setPerformancePackPreset,
+  getPerformancePackConflicts,
 } from '../lib/performancePack';
 
 type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
@@ -469,6 +471,77 @@ export function ProfilesScreen() {
                     Enable
                   </label>
                 </div>
+                {formData.performancePack.needsPrompt && (
+                  <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-caption">
+                    New performance mods are available. Accept the Recommended preset or dismiss this prompt; existing mod choices will not change automatically.
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" className="btn-secondary" onClick={() => setFormData({
+                        ...formData,
+                        performancePack: {
+                          ...formData.performancePack,
+                          preset: 'recommended',
+                          needsPrompt: false,
+                          mods: setPerformancePackPreset('recommended'),
+                        },
+                      })}>Accept Recommended</button>
+                      <button type="button" className="btn-secondary" onClick={() => setFormData({
+                        ...formData,
+                        performancePack: {
+                          ...formData.performancePack,
+                          promptDismissed: true,
+                          needsPrompt: false,
+                        },
+                      })}>Dismiss</button>
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    className="input"
+                    aria-label="Performance Pack preset"
+                    value={formData.performancePack.preset || 'custom'}
+                    onChange={(event) => {
+                      const preset = event.target.value;
+                      if (preset === 'custom') {
+                        setFormData({ ...formData, performancePack: { ...formData.performancePack, preset: 'custom' } });
+                      } else {
+                        setFormData({
+                          ...formData,
+                          performancePack: {
+                            ...formData.performancePack,
+                            preset: preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal',
+                            mods: setPerformancePackPreset(preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal'),
+                          },
+                        });
+                      }
+                    }}
+                  >
+                    <option value="recommended">Recommended</option>
+                    <option value="max-fps">Max FPS</option>
+                    <option value="low-ram">Low RAM</option>
+                    <option value="minimal">Minimal</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setFormData({
+                      ...formData,
+                      performancePack: {
+                        ...formData.performancePack,
+                        preset: 'minimal',
+                        mods: setPerformancePackPreset('minimal'),
+                      },
+                    })}
+                  >
+                    Safe mode
+                  </button>
+                </div>
+                {getPerformancePackConflicts(formData.performancePack.mods).length > 0 && (
+                  <p className="text-caption text-warning">
+                    Conflicting Performance Pack choices are blocked until they are disabled.
+                  </p>
+                )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   {PERFORMANCE_PACK_MODS.map((mod) => (
                     <label key={mod.key} className="flex items-start gap-2 rounded-md bg-surface-elevated p-2 text-small">
@@ -476,20 +549,36 @@ export function ProfilesScreen() {
                         type="checkbox"
                         disabled={!formData.performancePack.enabled}
                         checked={formData.performancePack.mods[mod.key]}
-                        onChange={(event) => setFormData({
-                          ...formData,
-                          performancePack: {
-                            ...formData.performancePack,
-                            mods: {
-                              ...formData.performancePack.mods,
-                              [mod.key]: event.target.checked,
+                        onChange={(event) => {
+                          if (event.target.checked && mod.conflicts.length > 0) {
+                            showMessage({
+                              title: 'Conflicting Performance Mod',
+                              message: `${mod.name} conflicts with the HTR Client HUD and was not enabled.`,
+                              kind: 'warning',
+                            });
+                            return;
+                          }
+                          setFormData({
+                            ...formData,
+                            performancePack: {
+                              ...formData.performancePack,
+                              mods: {
+                                ...formData.performancePack.mods,
+                                [mod.key]: event.target.checked,
+                              },
                             },
-                          },
-                        })}
+                          });
+                        }}
                       />
                       <span>
                         <span className="block font-medium">{mod.name}</span>
                         <span className="text-caption text-text-muted">{mod.description}</span>
+                        <span className="mt-1 flex flex-wrap gap-1 text-caption text-text-subtle">
+                          <span>{mod.category}</span>
+                          {mod.requiredDependency && <span>Required dependency</span>}
+                          {mod.risky && <span>Riskier / opt-in</span>}
+                          {mod.conflicts.length > 0 && <span>Conflicts with HTR Client HUD</span>}
+                        </span>
                       </span>
                     </label>
                   ))}

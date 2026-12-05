@@ -456,7 +456,7 @@ export function PlayScreen() {
       if (useAppStore.getState().launchCancelRequested || message.toLowerCase().includes('launch cancelled')) {
         addLog({ level: 'info', message: 'Game launch cancelled' });
       } else {
-        setLaunchError(message);
+        setLaunchError(`${message} If this happened right after changing the Performance Pack, use Safe mode to keep only the original seven mods.`);
         addLog({ level: 'error', message: `Launch failed: ${message}`, context: { error: message } });
         setLaunchLogExpanded(true);
       }

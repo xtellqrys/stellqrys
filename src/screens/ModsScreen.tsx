@@ -12,7 +12,7 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
-import { getPerformancePackSettings, PERFORMANCE_PACK_MODS } from '../lib/performancePack';
+import { getPerformancePackSettings, getPerformancePackConflicts, PERFORMANCE_PACK_MODS, setPerformancePackPreset } from '../lib/performancePack';
 import {
   getMinecraftDirectory,
   installHtrClient,
@@ -1917,6 +1917,48 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
               Install before launch
             </label>
           </div>
+          {performancePack.needsPrompt && (
+            <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-caption">
+              <p>New performance mods are available.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="btn-secondary" disabled={!activeProfileId} onClick={() => activeProfileId && updateProfile(activeProfileId, {
+                  performancePack: { ...performancePack, preset: 'recommended', needsPrompt: false, mods: setPerformancePackPreset('recommended') },
+                })}>Accept Recommended</button>
+                <button type="button" className="btn-secondary" disabled={!activeProfileId} onClick={() => activeProfileId && updateProfile(activeProfileId, {
+                  performancePack: { ...performancePack, promptDismissed: true, needsPrompt: false },
+                })}>Dismiss</button>
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <select
+              className="input"
+              aria-label="Performance Pack preset"
+              value={performancePack.preset || 'custom'}
+              disabled={!activeProfile}
+              onChange={(event) => {
+                const preset = event.target.value;
+                if (!activeProfileId) return;
+                updateProfile(activeProfileId, {
+                  performancePack: preset === 'custom'
+                    ? { ...performancePack, preset: 'custom', needsPrompt: false }
+                    : { ...performancePack, preset: preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal', needsPrompt: false, mods: setPerformancePackPreset(preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal') },
+                });
+              }}
+            >
+              <option value="recommended">Recommended</option>
+              <option value="max-fps">Max FPS</option>
+              <option value="low-ram">Low RAM</option>
+              <option value="minimal">Minimal</option>
+              <option value="custom">Custom</option>
+            </select>
+            <button type="button" className="btn-secondary" disabled={!activeProfileId} onClick={() => activeProfileId && updateProfile(activeProfileId, {
+              performancePack: { ...performancePack, preset: 'minimal', needsPrompt: false, mods: setPerformancePackPreset('minimal') },
+            })}>Safe mode</button>
+          </div>
+          {getPerformancePackConflicts(performancePack.mods).length > 0 && (
+            <p className="text-caption text-warning">Conflicting Performance Pack choices are blocked until they are disabled.</p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {PERFORMANCE_PACK_MODS.map((mod) => {
               const result = performanceResults.find((entry) => entry.key === mod.key);
@@ -1929,6 +1971,12 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
                         ? `${result.status}${result.version ? ` · ${result.version}` : ''}`
                         : mod.description}
                     </span>
+                    <span className="mt-1 block text-caption text-text-subtle">
+                      {mod.category}
+                      {mod.requiredDependency ? ' · Required dependency' : ''}
+                      {mod.risky ? ' · Riskier / opt-in' : ''}
+                      {mod.conflicts.length > 0 ? ' · Conflicts with HTR Client HUD' : ''}
+                    </span>
                   </span>
                   <input
                     type="checkbox"
@@ -1936,6 +1984,14 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
                     disabled={!activeProfile}
                     onChange={(event) => {
                       if (activeProfileId) {
+                        if (event.target.checked && mod.conflicts.length > 0) {
+                          showMessage({
+                            title: 'Conflicting Performance Mod',
+                            message: `${mod.name} conflicts with the HTR Client HUD and was not enabled. Use Safe mode if needed.`,
+                            kind: 'warning',
+                          });
+                          return;
+                        }
                         updateProfile(activeProfileId, {
                           performancePack: {
                             ...performancePack,

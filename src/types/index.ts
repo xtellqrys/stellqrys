@@ -92,6 +92,9 @@ export interface GameProfile {
   performancePack?: {
     enabled: boolean;
     mods: Record<PerformancePackModKey, boolean>;
+    preset?: PerformancePackPreset | 'custom';
+    promptDismissed?: boolean;
+    needsPrompt?: boolean;
   };
   modMenu?: boolean;
   isDefault: boolean;
@@ -107,9 +110,23 @@ export const PERFORMANCE_PACK_MOD_KEYS = [
   'lithium',
   'immediately-fast',
   'cloth-config',
+  'sodium-extra',
+  'reeses-sodium-options',
+  'more-culling',
+  'ebe-reloaded',
+  'particle-core',
+  'dynamic-fps',
+  'exordium',
+  'badoptimizations',
+  'language-reload',
+  'fastquit',
+  'fast-ip-ping',
+  'krypton',
+  'cull-leaves',
 ] as const;
 
 export type PerformancePackModKey = typeof PERFORMANCE_PACK_MOD_KEYS[number];
+export type PerformancePackPreset = 'recommended' | 'max-fps' | 'low-ram' | 'minimal' | 'custom';
 
 export interface TexturePack {
   id: string;
