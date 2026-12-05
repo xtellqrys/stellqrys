@@ -484,8 +484,9 @@ body {
   aspect-ratio: 1;
   border-radius: 50%;
   will-change: transform, opacity;
-  animation: backgroundDrift var(--background-orb-duration, 72s) ease-in-out infinite alternate;
+  animation: backgroundDrift var(--background-orb-duration, 72s) steps(720, end) infinite alternate;
   animation-play-state: paused;
+  will-change: transform, opacity;
 }
 
 .animated-background[data-running="true"] .animated-background-orb {
@@ -530,6 +531,12 @@ body {
 @keyframes backgroundDrift {
   from { transform: translate3d(-3%, -2%, 0) scale(0.96); opacity: 0.72; }
   to { transform: translate3d(4%, 3%, 0) scale(1.04); opacity: 1; }
+}
+
+.app-window-inactive *,
+.app-window-inactive *::before,
+.app-window-inactive *::after {
+  animation-play-state: paused !important;
 }
 
 @keyframes fadeIn {

@@ -39,6 +39,7 @@ public final class BackgroundManager {
     private static final double GRADIENT_Y_FREQUENCY = 0.0025;
     private static final double GRADIENT_X_AMPLITUDE = 0.34;
     private static final double GRADIENT_Y_AMPLITUDE = 0.16;
+    private static final int GRADIENT_STRIP_WIDTH = 6;
     private static final int PARTICLE_COUNT = 56;
     private static final float[] PARTICLE_X = new float[PARTICLE_COUNT];
     private static final float[] PARTICLE_Y = new float[PARTICLE_COUNT];
@@ -331,8 +332,8 @@ public final class BackgroundManager {
         double centeredHeight = height / 2.0;
         double topWave = Math.sin(-centeredHeight * GRADIENT_Y_FREQUENCY - phase);
         double bottomWave = Math.sin(centeredHeight * GRADIENT_Y_FREQUENCY - phase);
-        for (int x = left; x < left + width; x += 2) {
-            int right = Math.min(left + width, x + 2);
+        for (int x = left; x < left + width; x += GRADIENT_STRIP_WIDTH) {
+            int right = Math.min(left + width, x + GRADIENT_STRIP_WIDTH);
             double centeredX = x + (right - x) / 2.0 - (left + width / 2.0);
             double horizontalWave = Math.sin(centeredX * GRADIENT_X_FREQUENCY + phase);
             double topPosition = 0.5 + GRADIENT_X_AMPLITUDE * horizontalWave

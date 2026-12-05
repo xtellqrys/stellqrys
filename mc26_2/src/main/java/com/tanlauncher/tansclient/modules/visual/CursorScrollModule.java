@@ -63,6 +63,15 @@ public final class CursorScrollModule extends Module {
         }
     }
 
+    @Override
+    protected void onDisable() {
+        Minecraft client = Minecraft.getInstance();
+        int desiredMode = client.mouseHandler.isMouseGrabbed()
+                ? GLFW.GLFW_CURSOR_DISABLED
+                : GLFW.GLFW_CURSOR_NORMAL;
+        GLFW.glfwSetInputMode(client.getWindow().handle(), GLFW.GLFW_CURSOR, desiredMode);
+    }
+
     public enum CursorStyle {
         ARROW,
         CROSSHAIR,

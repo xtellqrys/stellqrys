@@ -19,6 +19,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class UiTheme {
     private static final Logger LOGGER = LoggerFactory.getLogger("tansclient");
@@ -28,6 +31,9 @@ public final class UiTheme {
     public static final int WORDMARK_HEIGHT = 40;
     private static ThemeConfig currentTheme = ThemeConfig.defaults();
     private static final int[] GRADIENT_LOOKUP = new int[256];
+    private static final int TEXT_CACHE_SIZE = 256;
+    private static final Map<String, FontDescription> FONT_CACHE = new HashMap<>();
+    private static final Map<String, Component> TEXT_CACHE = createTextCache();
     public static int BG = 0xFF120E1B;
     public static int GRADIENT_START = 0xFF171020;
     public static int GRADIENT_MIDDLE = 0xFF7041B8;
@@ -117,7 +123,11 @@ public final class UiTheme {
         BLUR_ENABLED = theme.blurEnabled() && glass.blurRadius() > 0;
         REDUCE_MOTION = theme.reduceMotion();
         BLUR_RADIUS = BLUR_ENABLED ? glass.blurRadius() : 0;
-        FONT = resolveFont(theme.fontFamily());
+        FontDescription nextFont = resolveFont(theme.fontFamily());
+        if (!nextFont.equals(FONT)) {
+            TEXT_CACHE.clear();
+        }
+        FONT = nextFont;
         PANEL = withAlpha(background, alpha(glass.surfaceOpacity()));
         HEADER = withAlpha(mix(background, palette.primary() & 0x00FFFFFF, 0.12),
                 alpha(glass.strongSurfaceOpacity()));
@@ -189,7 +199,8 @@ public final class UiTheme {
     }
 
     public static Component text(String text) {
-        return Component.literal(text).withStyle(style -> style.withFont(FONT));
+        return TEXT_CACHE.computeIfAbsent(text,
+                value -> Component.literal(value).withStyle(style -> style.withFont(FONT)));
     }
 
     public static Component text(Component text) {
@@ -201,6 +212,16 @@ public final class UiTheme {
     }
 
     private static FontDescription resolveFont(String fontFamily) {
+        FontDescription cached = FONT_CACHE.get(fontFamily);
+        if (cached != null) {
+            return cached;
+        }
+        FontDescription resolved = loadFont(fontFamily);
+        FONT_CACHE.put(fontFamily, resolved);
+        return resolved;
+    }
+
+    private static FontDescription loadFont(String fontFamily) {
         Identifier fontIdentifier;
         try {
             fontIdentifier = Identifier.parse(fontFamily);
@@ -297,6 +318,15 @@ public final class UiTheme {
         double green = ((color >> 8) & 0xFF) / 255.0;
         double blue = (color & 0xFF) / 255.0;
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    }
+
+    private static Map<String, Component> createTextCache() {
+        return new LinkedHashMap<>(TEXT_CACHE_SIZE, 0.75F, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Component> eldest) {
+                return size() > TEXT_CACHE_SIZE;
+            }
+        };
     }
 
     private UiTheme() {}

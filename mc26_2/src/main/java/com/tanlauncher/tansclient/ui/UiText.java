@@ -9,13 +9,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class UiText {
+    private static final String[] ASCII_STRINGS = createAsciiStrings();
+
     private UiText() {}
 
     public static void drawTracked(GuiGraphicsExtractor graphics, Font font, String text, int x, int y,
                                    int color, int tracking) {
         int cursor = x;
         for (int index = 0; index < text.length(); index++) {
-            String character = text.substring(index, index + 1);
+            char value = text.charAt(index);
+            String character = value < ASCII_STRINGS.length
+                    ? ASCII_STRINGS[value]
+                    : Character.toString(value);
             Component glyph = UiTheme.text(character);
             graphics.text(font, glyph, cursor, y, color, false);
             cursor += font.width(glyph) + tracking;
@@ -100,6 +105,7 @@ public final class UiText {
             } else {
                 truncated = true;
             }
+
         }
         if (truncated && !lines.isEmpty()) {
             String last = lines.get(lines.size() - 1);
@@ -109,5 +115,13 @@ public final class UiText {
             lines.set(lines.size() - 1, last + "...");
         }
         return lines;
+    }
+
+    private static String[] createAsciiStrings() {
+        String[] strings = new String[128];
+        for (int index = 0; index < strings.length; index++) {
+            strings[index] = Character.toString((char) index);
+        }
+        return strings;
     }
 }

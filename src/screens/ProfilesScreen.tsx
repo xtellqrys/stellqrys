@@ -19,6 +19,10 @@ import {
   getVersionedGameDirectory,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
+import {
+  getPerformancePackSettings,
+  PERFORMANCE_PACK_MODS,
+} from '../lib/performancePack';
 
 type IntegrityCheckState = {
   versionId: string;
@@ -68,10 +72,11 @@ export function ProfilesScreen() {
     gameDir: '',
     javaArgs: '',
     minMemory: 512,
-    maxMemory: 4096,
+    maxMemory: 2048,
     resolutionWidth: 0,
     resolutionHeight: 0,
     resourcePacks: [] as string[],
+    performancePack: getPerformancePackSettings(),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -88,6 +93,7 @@ export function ProfilesScreen() {
           ? { width: formData.resolutionWidth, height: formData.resolutionHeight }
           : undefined,
         resourcePacks: formData.resourcePacks,
+        performancePack: formData.performancePack,
       });
       setEditingProfile(null);
     } else {
@@ -102,6 +108,7 @@ export function ProfilesScreen() {
           ? { width: formData.resolutionWidth, height: formData.resolutionHeight }
           : undefined,
         resourcePacks: formData.resourcePacks,
+        performancePack: formData.performancePack,
         isDefault: false,
       });
     }
@@ -122,6 +129,7 @@ export function ProfilesScreen() {
       resolutionWidth: profile.resolution?.width || 0,
       resolutionHeight: profile.resolution?.height || 0,
       resourcePacks: profile.resourcePacks,
+      performancePack: getPerformancePackSettings(profile),
     });
     setShowCreateModal(true);
   };
@@ -142,6 +150,7 @@ export function ProfilesScreen() {
       memory: profile.memory,
       resolution: profile.resolution ? { ...profile.resolution } : undefined,
       resourcePacks: profile.resourcePacks,
+      performancePack: getPerformancePackSettings(profile),
       isDefault: false,
     });
   };
@@ -154,10 +163,11 @@ export function ProfilesScreen() {
       gameDir: '',
       javaArgs: '',
       minMemory: 512,
-      maxMemory: 4096,
+      maxMemory: 2048,
       resolutionWidth: 0,
       resolutionHeight: 0,
       resourcePacks: [],
+      performancePack: getPerformancePackSettings(),
     });
   };
 
@@ -401,6 +411,10 @@ export function ProfilesScreen() {
                   </span>
                   <span className="text-text-muted">Resource packs</span>
                   <span className="text-right text-text">{profile.resourcePacks.length}</span>
+                  <span className="text-text-muted">Performance Pack</span>
+                  <span className="text-right text-text">
+                    {getPerformancePackSettings(profile).enabled ? 'Automatic' : 'Off'}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -599,6 +613,56 @@ export function ProfilesScreen() {
                 />
               </div>
 
+              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-performance-pack-heading">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 id="profile-performance-pack-heading" className="font-medium">Automatic Performance Pack</h3>
+                    <p className="mt-1 text-caption text-text-muted">
+                      Resolve and verify compatible Fabric mods from Modrinth before this profile launches.
+                    </p>
+                  </div>
+                  <label className="flex shrink-0 items-center gap-2 text-caption">
+                    <input
+                      type="checkbox"
+                      checked={formData.performancePack.enabled}
+                      onChange={(event) => setFormData({
+                        ...formData,
+                        performancePack: {
+                          ...formData.performancePack,
+                          enabled: event.target.checked,
+                        },
+                      })}
+                    />
+                    Enable
+                  </label>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {PERFORMANCE_PACK_MODS.map((mod) => (
+                    <label key={mod.key} className="flex items-start gap-2 rounded-md bg-surface-elevated p-2 text-small">
+                      <input
+                        type="checkbox"
+                        disabled={!formData.performancePack.enabled}
+                        checked={formData.performancePack.mods[mod.key]}
+                        onChange={(event) => setFormData({
+                          ...formData,
+                          performancePack: {
+                            ...formData.performancePack,
+                            mods: {
+                              ...formData.performancePack.mods,
+                              [mod.key]: event.target.checked,
+                            },
+                          },
+                        })}
+                      />
+                      <span>
+                        <span className="block font-medium">{mod.name}</span>
+                        <span className="text-caption text-text-muted">{mod.description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+
               <div className="space-y-2">
                 <p className="label">Resolution (optional)</p>
                 <div className="grid grid-cols-2 gap-3">
@@ -645,6 +709,7 @@ export function ProfilesScreen() {
                     min={256}
                     max={formData.maxMemory}
                     className="input"
+                    disabled={settings.game.automaticMemory}
                   />
                 </div>
                 <div className="space-y-2">
@@ -653,13 +718,19 @@ export function ProfilesScreen() {
                     id="profile-max-memory"
                     type="number"
                     value={formData.maxMemory}
-                    onChange={(e) => setFormData({ ...formData, maxMemory: parseInt(e.target.value) || 4096 })}
+                    onChange={(e) => setFormData({ ...formData, maxMemory: parseInt(e.target.value) || 2048 })}
                     min={formData.minMemory}
                     max={16384}
                     className="input"
+                    disabled={settings.game.automaticMemory}
                   />
                 </div>
               </div>
+              {settings.game.automaticMemory && (
+                <p className="text-caption text-text-muted">
+                  Automatic memory is enabled in Settings. Disable it there to set an advanced override.
+                </p>
+              )}
 
               <div className="flex justify-end gap-3 pt-4 border-t border-border">
                 <button type="button" onClick={() => { setShowCreateModal(false); setEditingProfile(null); }} className="btn-secondary">

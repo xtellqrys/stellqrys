@@ -16,6 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { LauncherNews } from '../components/LauncherNews';
 import { getPerformanceJvmArgs } from '../lib/performance';
+import { parseJvmArguments } from '../lib/performance';
 import { createHtrThemeConfig } from '../lib/themes';
 import {
   getProfileVersionId,
@@ -25,11 +26,13 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
+import { getPerformancePackSettings, performancePackSelections } from '../lib/performancePack';
 import {
   authenticateOffline,
   authenticateMicrosoft,
   cancelGameLaunch,
   getLatestCrashReport,
+  getSystemInfo,
   getMinecraftDirectory,
   getMediaGameBridge,
   launchGame,
@@ -39,6 +42,7 @@ import {
   openLatestLog,
   detectJava,
   isMinecraftRunning,
+  installPerformancePack,
   showMessage,
   stopMinecraftGame,
 } from '../tauri-commands';
@@ -51,6 +55,8 @@ export function PlayScreen() {
     addLog,
     isLaunching,
     setIsLaunching,
+    isGameRunning,
+    setIsGameRunning,
     launchProgress,
     setLaunchProgress,
     requestLaunchCancel,
@@ -112,14 +118,52 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [isGameRunning, setIsGameRunning] = useState(false);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
-  const previousGameRunningRef = useRef(false);
   const launchedProfileIdRef = useRef<string | null>(null);
   const accountSelectorRef = useRef<HTMLButtonElement>(null);
   const versionSelectorRef = useRef<HTMLButtonElement>(null);
   const profileSelectorRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isTauri() || !settings.game.automaticMemory) return;
+    let active = true;
+    void getSystemInfo()
+      .then(({ recommendedMemoryMb }) => {
+        if (!active) return;
+        const memory = {
+          min: Math.min(512, recommendedMemoryMb),
+          max: recommendedMemoryMb,
+        };
+        const activeProfile = useProfileStore.getState().profiles.find(
+          (profile) => profile.id === useProfileStore.getState().activeProfileId,
+        );
+        if (activeProfile && (
+          activeProfile.memory.min !== memory.min || activeProfile.memory.max !== memory.max
+        )) {
+          updateProfile(activeProfile.id, { memory });
+        }
+        const currentDefault = useAppStore.getState().settings.game.defaultMemory;
+        if (currentDefault.min !== memory.min || currentDefault.max !== memory.max) {
+          useAppStore.getState().updateSettings({
+            game: {
+              ...useAppStore.getState().settings.game,
+              defaultMemory: memory,
+            },
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        addLog({
+          level: 'warn',
+          message: 'Could not apply automatic memory recommendation',
+          context: { error: error instanceof Error ? error.message : String(error) },
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [addLog, settings.game.automaticMemory, updateProfile]);
   React.useEffect(() => {
     if (!isTauri()) return;
     let active = true;
@@ -297,14 +341,63 @@ export function PlayScreen() {
         throw new Error('Java was not found. Open Settings and use Detect Java to configure a runtime.');
       }
       const userJvmArgs = [
-        ...(settings.game.customJvmArgs ? settings.game.customJvmArgs.split(' ').filter(Boolean) : []),
-        ...(activeProfile?.javaArgs ? activeProfile.javaArgs.split(' ').filter(Boolean) : []),
+        ...parseJvmArguments(settings.game.customJvmArgs),
+        ...parseJvmArguments(activeProfile?.javaArgs || ''),
       ];
       const jvmArgs = [
         ...userJvmArgs,
         ...getPerformanceJvmArgs(settings.game.performanceProfile, userJvmArgs),
       ];
       const memory = activeProfile?.memory || settings.game.defaultMemory;
+
+      const performancePack = getPerformancePackSettings(activeProfile);
+      if (performancePack.enabled) {
+        setLaunchProgress({ stage: 'Checking Performance Pack compatibility…', progress: 12 });
+        try {
+          const supported = getSupportedHtrVersion(selectedVersionId);
+          if (!supported) throw new Error('The selected Fabric profile is not supported.');
+          const results = await installPerformancePack(
+            gameDir,
+            supported.minecraftVersion,
+            supported.loaderVersion,
+            performancePackSelections(performancePack),
+          );
+          const installedCount = results.filter((result) =>
+            result.status === 'installed' || result.status === 'cached'
+          ).length;
+          const unavailable = results.filter((result) =>
+            result.status === 'skipped' || result.status === 'failed'
+          );
+          addLog({
+            level: unavailable.length > 0 ? 'warn' : 'info',
+            message: `Performance Pack checked: ${installedCount} mod(s) ready`,
+            context: { results },
+          });
+          if (unavailable.length > 0) {
+            await showMessage({
+              title: 'Performance Pack Partially Available',
+              message: unavailable
+                .map((result) => `${result.name}: ${result.message || result.status}`)
+                .join('\n'),
+              kind: 'warning',
+            });
+          }
+          throwIfLaunchCancelled();
+        } catch (error) {
+          throwIfLaunchCancelled();
+          const message = error instanceof Error ? error.message : String(error);
+          addLog({
+            level: 'warn',
+            message: 'Performance Pack could not be refreshed; launching without changing existing mods',
+            context: { error: message },
+          });
+          await showMessage({
+            title: 'Performance Pack Warning',
+            message: `${message}\nMinecraft will continue launching.`,
+            kind: 'warning',
+          });
+        }
+      }
 
       if (
         selectedVersionId.startsWith('fabric-loader-') &&
@@ -362,7 +455,6 @@ export function PlayScreen() {
         clearLaunchCancelRequest();
         launchedProfileIdRef.current = activeProfileId;
         setIsGameRunning(true);
-        previousGameRunningRef.current = true;
         addLog({ level: 'info', message: 'Game launched successfully', context: { pid: result.pid } });
         setLaunchProgress({ stage: 'Game started!', progress: 100 });
 
@@ -411,55 +503,33 @@ export function PlayScreen() {
 
   useEffect(() => {
     if (!isTauri()) return;
-    let active = true;
-    let errorLogged = false;
-    const pollGame = async () => {
-      try {
-        const running = await isMinecraftRunning();
-        if (!active) return;
-        if (running && !launchedProfileIdRef.current) {
-          launchedProfileIdRef.current = activeProfileId;
-        }
-        if (previousGameRunningRef.current && !running && settings.window.reopenOnGameExit) {
-          await getCurrentWindow().show();
-          await getCurrentWindow().setFocus();
-        }
-        previousGameRunningRef.current = running;
-        setIsGameRunning(running);
-        errorLogged = false;
-      } catch (error) {
-        if (!errorLogged) {
-          addLog({
-            level: 'error',
-            message: 'Could not check whether Minecraft is running',
-            context: { error: error instanceof Error ? error.message : String(error) },
-          });
-          errorLogged = true;
-        }
-      }
-    };
-    void pollGame();
-    const interval = window.setInterval(() => void pollGame(), 2000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [activeProfileId, addLog, settings.window.reopenOnGameExit]);
+    void isMinecraftRunning()
+      .then(setIsGameRunning)
+      .catch((error: unknown) => {
+        addLog({
+          level: 'error',
+          message: 'Could not inspect the current Minecraft process',
+          context: { error: error instanceof Error ? error.message : String(error) },
+        });
+      });
+  }, [addLog, setIsGameRunning]);
 
   useEffect(() => {
     const profileId = launchedProfileIdRef.current;
     if (!isGameRunning || !profileId) return;
-    const interval = window.setInterval(() => {
+    const startedAt = Date.now();
+    return () => {
+      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
       const currentProfile = useProfileStore.getState().profiles.find(
         (profile) => profile.id === profileId,
       );
-      if (currentProfile) {
+      if (currentProfile && elapsedSeconds > 0) {
         updateProfile(profileId, {
-          playtimeSeconds: (currentProfile.playtimeSeconds || 0) + 10,
+          playtimeSeconds: (currentProfile.playtimeSeconds || 0) + elapsedSeconds,
         });
       }
-    }, 10_000);
-    return () => window.clearInterval(interval);
+      launchedProfileIdRef.current = null;
+    };
   }, [isGameRunning, updateProfile]);
 
   useEffect(() => {

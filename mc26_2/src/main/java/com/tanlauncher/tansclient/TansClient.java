@@ -15,6 +15,8 @@ import com.tanlauncher.tansclient.hud.HudEditorScreen;
 import com.tanlauncher.tansclient.hud.HudLayoutResolver;
 import com.tanlauncher.tansclient.modules.ClientModules;
 import com.tanlauncher.tansclient.modules.hud.MediaPlayerModule;
+import com.tanlauncher.tansclient.modules.hud.CpsModule;
+import com.tanlauncher.tansclient.modules.hud.KeyStrokesModule;
 import com.tanlauncher.tansclient.modules.hud.KeybindsOverlayModule;
 import com.tanlauncher.tansclient.modules.utility.ClipRecorderModule;
 import com.tanlauncher.tansclient.modules.utility.ResourcePackQuickSwitcherModule;
@@ -89,6 +91,9 @@ public final class TansClient implements ClientModInitializer {
     private static final Map<String, KeyMapping> GLOBAL_KEYBINDS = new LinkedHashMap<>();
     private static HudProfileStore hudProfiles;
     private static long pendingMenuOpenAt;
+    private static CpsModule cpsModule;
+    private static KeyStrokesModule keyStrokesModule;
+    private static MediaPlayerModule mediaModule;
 
     @Override
     public void onInitializeClient() {
@@ -108,6 +113,9 @@ public final class TansClient implements ClientModInitializer {
         UiTheme.apply(launcherTheme);
         LoadingTracker.mark("Loading modules", "Registering HTR modules");
         ClientModules.register(MODULES, INPUT);
+        cpsModule = module("cps", CpsModule.class);
+        keyStrokesModule = module("key-strokes", KeyStrokesModule.class);
+        mediaModule = module("media-player", MediaPlayerModule.class);
         moduleConfigPath = configDirectory.resolve("modules.json");
         waypointConfigPath = configDirectory.resolve("waypoints.json");
         performanceHistoryPath = configDirectory.resolve("performance-history.json");
@@ -188,45 +196,54 @@ public final class TansClient implements ClientModInitializer {
         } catch (IOException error) {
             LOGGER.error("Could not load HTR Client Mod keybind configuration.", error);
         }
-        ClientTickEvents.END_CLIENT_TICK.register(INPUT::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if ((cpsModule != null && cpsModule.isEnabled())
+                    || (keyStrokesModule != null && keyStrokesModule.isEnabled())) {
+                INPUT.tick(client);
+            }
             MediaPlayerModule media = mediaPlayer();
-            boolean previousPressed = mediaPreviousKey.consumeClick();
-            boolean nextPressed = mediaNextKey.consumeClick();
-            boolean playPausePressed = mediaPlayPauseKey.consumeClick();
-            if (MinecraftScreenAdapter.getScreen(client) == null && media != null && media.isEnabled()) {
-                media.tick();
-                if (previousPressed) {
-                    media.previous();
-                }
-                if (nextPressed) {
-                    media.next();
-                }
-                if (playPausePressed) {
-                    media.playPause();
+            if (media != null && media.isEnabled()) {
+                boolean previousPressed = mediaPreviousKey.consumeClick();
+                boolean nextPressed = mediaNextKey.consumeClick();
+                boolean playPausePressed = mediaPlayPauseKey.consumeClick();
+                if (MinecraftScreenAdapter.getScreen(client) == null) {
+                    media.tick();
+                    if (previousPressed) {
+                        media.previous();
+                    }
+                    if (nextPressed) {
+                        media.next();
+                    }
+                    if (playPausePressed) {
+                        media.playPause();
+                    }
                 }
             }
             ZoomModule module = ZoomModule.instance();
-            if (module != null) {
+            if (module != null && module.isEnabled()) {
                 boolean noScreen = MinecraftScreenAdapter.getScreen(client) == null;
                 module.tick(noScreen && zoomKey.isDown(), noScreen && zoomKey.consumeClick());
             }
-            FullbrightModule.enforceServerSafety();
             FullbrightModule fullbright = FullbrightModule.instance();
-            if (fullbright != null) {
+            if (fullbright != null && fullbright.isEnabled()) {
                 fullbright.tick();
             }
             PerformancePresetModule preset = PerformancePresetModule.instance();
-            if (preset != null) {
+            if (preset != null && preset.isEnabled()) {
                 preset.tick();
             }
             ScreenshotHelperModule screenshot = ScreenshotHelperModule.instance();
-            boolean screenshotPressed = screenshotKey.consumeClick();
-            if (MinecraftScreenAdapter.getScreen(client) == null && screenshot != null && screenshotPressed) {
-                screenshot.capture(client);
+            if (screenshot != null && screenshot.isEnabled()) {
+                boolean screenshotPressed = screenshotKey.consumeClick();
+                if (MinecraftScreenAdapter.getScreen(client) == null && screenshotPressed) {
+                    screenshot.capture(client);
+                }
             }
             for (Module registeredModule : MODULES.all()) {
                 for (ModuleKeybind binding : registeredModule.keybinds()) {
+                    if (!registeredModule.isEnabled() && !binding.isModuleToggle()) {
+                        continue;
+                    }
                     boolean pressed = binding.mapping().consumeClick();
                     if (registeredModule instanceof KeybindsOverlayModule overlay
                             && binding.id().equals("display")) {
@@ -254,11 +271,11 @@ public final class TansClient implements ClientModInitializer {
                 }
             }
             FreelookModule freelook = FreelookModule.instance();
-            if (freelook != null) {
+            if (freelook != null && freelook.isEnabled()) {
                 freelook.tick(MinecraftScreenAdapter.getScreen(client) == null && freelookKey.isDown());
             }
             CursorScrollModule cursor = CursorScrollModule.instance();
-            if (cursor != null) {
+            if (cursor != null && cursor.isEnabled()) {
                 cursor.tick(client);
             }
         });
@@ -385,10 +402,11 @@ public final class TansClient implements ClientModInitializer {
     }
 
     public static MediaPlayerModule mediaPlayer() {
-        return MODULES.find("media-player")
-                .filter(MediaPlayerModule.class::isInstance)
-                .map(MediaPlayerModule.class::cast)
-                .orElse(null);
+        return mediaModule;
+    }
+
+    private static <T extends Module> T module(String id, Class<T> type) {
+        return MODULES.find(id).filter(type::isInstance).map(type::cast).orElse(null);
     }
 
     public static ThemeConfig launcherTheme() {

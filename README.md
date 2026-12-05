@@ -2,6 +2,11 @@
 
 A Minecraft launcher built with Tauri, React, and TypeScript.
 
+This repository is a history-free monorepo: the Tauri launcher and Rust backend live at the
+root, the shared Fabric client code is in `common`, version-specific client modules are in
+`mc1_21_11` and `mc26_2`, and supporting services/tools are in `access-server` and
+`spotify-overlay`.
+
 ## Features
 
 - Launch Minecraft with Microsoft or offline accounts and configurable profiles.
@@ -11,3 +16,37 @@ A Minecraft launcher built with Tauri, React, and TypeScript.
 - Use the bundled HTR Client for supported Minecraft versions.
 - Customize themes and control Windows media or play local music.
 - View news, skin previews, and live launch logs.
+
+## Configuration and secrets
+
+Copy `.env.example` to the ignored `.env` file for local development. Runtime variables:
+
+- `CURSEFORGE_API_KEY` - CurseForge API key; never ship it in the frontend or commit it.
+- `TANLAUNCHER_MICROSOFT_CLIENT_ID` - public Microsoft application client ID; no client
+  secret is required.
+- `TANLAUNCHER_DISCORD_APPLICATION_ID` - public Discord application ID used for Rich Presence.
+  Rich Presence remains fully inactive if it is unset.
+
+Cloudflare Worker secrets (configured only with Wrangler/Cloudflare, never stored in this
+repository):
+
+- `ADMIN_PASSWORD` - protects the access admin page.
+- `TOKEN_PRIVATE_KEY` - PKCS#8 DER Ed25519 private key encoded as base64.
+
+GitHub Actions release secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+
+The access API and machine-ID format are intentionally compatibility-critical. The launcher
+reads the Windows MachineGuid, trims it, concatenates
+`com.tan.launcher:friendly-access-v1`, and stores the lowercase SHA-256 digest. Do not change
+that algorithm, the Worker API, status strings, token payload, or signing key without an
+explicit migration.
+
+## Licensing
+
+No root project license is currently declared. Add one before redistributing the project.
+The repository does not copy OneLauncher code; that project was used only as an architectural
+reference. Redistributed Minecraft performance mods are downloaded from Modrinth at install
+time and are not bundled.

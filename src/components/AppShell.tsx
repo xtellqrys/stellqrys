@@ -10,6 +10,7 @@ import { UpdateBanner } from './UpdateBanner';
 import { OnboardingOverlay } from './OnboardingOverlay';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { DESIGN_TOKENS, themeOptions } from '../lib/themes';
 import { StartupSplash } from './StartupSplash';
 import { getStartupReadiness, subscribeStartupReadiness } from '../lib/startupReadiness';
@@ -56,6 +57,8 @@ export function AppShell() {
     settings,
     onboarding,
     addLog,
+    isGameRunning,
+    setIsGameRunning,
   } = useAppStore();
   const ScreenComponent = screens[activeTab];
   const startupReadiness = useSyncExternalStore(
@@ -95,6 +98,34 @@ export function AppShell() {
       });
     });
   }, [settings.discordRichPresenceEnabled, addLog]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void listen<number>('htr-game-exited', async () => {
+      if (!active) return;
+      setIsGameRunning(false);
+      if (settings.window.reopenOnGameExit) {
+        const window = getCurrentWindow();
+        await window.show();
+        await window.setFocus();
+      }
+    }).then((stopListening) => {
+      if (active) unlisten = stopListening;
+      else stopListening();
+    }).catch((error: unknown) => {
+      addLog({
+        level: 'error',
+        message: 'Could not observe Minecraft process exit',
+        context: { error: error instanceof Error ? error.message : String(error) },
+      });
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [addLog, setIsGameRunning, settings.window.reopenOnGameExit]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -328,9 +359,11 @@ export function AppShell() {
                 </main>
                 <LaunchLog />
               </div>
-              <div className={settings.music.showPlayer ? 'shrink-0' : 'hidden'}>
-                <MusicPlayer />
-              </div>
+              {settings.music.showPlayer && !isGameRunning && (
+                <div className="shrink-0">
+                  <MusicPlayer />
+                </div>
+              )}
             </div>
           </div>
         )}

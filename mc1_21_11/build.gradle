@@ -11,7 +11,32 @@ base {
 
 sourceSets {
     main {
-        java.srcDirs = ["../spotify-overlay/src/main/java"]
+        def optimizedOverrides = [
+                "core/Module.java",
+                "core/ModuleManager.java",
+                "TansClient.java",
+                "hud/HudModule.java",
+                "media/MediaBridgeClient.java",
+                "modules/hud/CoordinatesModule.java",
+                "modules/hud/MediaPlayerModule.java",
+                "modules/hud/PotionCounterModule.java",
+                "modules/hud/PotionEffectsModule.java",
+                "modules/utility/WaypointModule.java",
+                "modules/visual/CursorScrollModule.java",
+                "ui/BackgroundManager.java",
+                "ui/InstalledModsScreen.java",
+                "ui/ModuleMenuScreen.java",
+                "ui/UiScreenTheme.java",
+                "ui/UiText.java",
+                "ui/UiTheme.java"
+        ].collect { "com/tanlauncher/tansclient/" + it }
+        def overlaySourcesDirectory = layout.buildDirectory.dir("generated/overlay-sources").get().asFile
+        tasks.register("syncOverlaySources", Sync) {
+            from("../spotify-overlay/src/main/java")
+            exclude optimizedOverrides
+            into(overlaySourcesDirectory)
+        }
+        java.srcDirs = ["src/main/java", overlaySourcesDirectory]
         java.exclude(
                 "**/config/ThemeConfig.java",
                 "**/util/CpsCounter.java",
@@ -22,7 +47,7 @@ sourceSets {
         resources.srcDirs = ["../spotify-overlay/src/main/resources"]
     }
     test {
-        java.srcDirs = ["../spotify-overlay/src/test/java"]
+        java.srcDirs = ["src/test/java", "../spotify-overlay/src/test/java"]
         resources.srcDirs = ["../spotify-overlay/src/test/resources"]
     }
 }
@@ -52,6 +77,16 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    dependsOn("syncOverlaySources")
+}
+
+tasks.configureEach {
+    if (name == "sourcesJar") {
+        dependsOn("syncOverlaySources")
+    }
 }
 
 processResources {

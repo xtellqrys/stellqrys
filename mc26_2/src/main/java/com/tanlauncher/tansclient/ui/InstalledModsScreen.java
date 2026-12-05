@@ -56,9 +56,9 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private final Screen parent;
     private final List<ModEntry> allMods;
     private final Map<String, ConfigScreenFactoryHandle> configFactories;
-    private final Map<String, TextureInfo> iconTextures = new HashMap<>();
-    private final Set<String> requestedIcons = new HashSet<>();
-    private final Set<String> failedIcons = new HashSet<>();
+    private static final Map<String, TextureInfo> ICON_TEXTURES = new HashMap<>();
+    private static final Set<String> REQUESTED_ICONS = new HashSet<>();
+    private static final Set<String> FAILED_ICONS = new HashSet<>();
     private final List<ModEntry> filteredMods = new ArrayList<>();
     private final List<LinkHit> renderedLinkHits = new ArrayList<>();
     private String searchText = "";
@@ -67,7 +67,6 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private boolean clientOnly;
     private boolean sortById;
     private boolean filterMenuOpen;
-    private boolean closed;
     private boolean compactLayout;
     private boolean draggingListScrollbar;
     private boolean draggingDetailScrollbar;
@@ -107,7 +106,6 @@ public final class InstalledModsScreen extends MenuScaledScreen {
 
     @Override
     protected void initMenu() {
-        closed = false;
         contentLeft = 8;
         int contentWidth = Math.max(1, this.width - contentLeft * 2);
         listWidth = Math.max(72, contentWidth * 44 / 100);
@@ -652,7 +650,7 @@ public final class InstalledModsScreen extends MenuScaledScreen {
 
     private void drawModIcon(GuiGraphicsExtractor graphics, ModEntry entry, int left, int top) {
         requestIcon(entry);
-        TextureInfo texture = iconTextures.get(entry.metadata().getId());
+        TextureInfo texture = ICON_TEXTURES.get(entry.metadata().getId());
         if (texture != null) {
             graphics.blit(RenderPipelines.GUI_TEXTURED, texture.id(), left, top,
                     ICON_SIZE, ICON_SIZE, 0, 0, ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE,
@@ -667,8 +665,8 @@ public final class InstalledModsScreen extends MenuScaledScreen {
 
     private void requestIcon(ModEntry entry) {
         String modId = entry.metadata().getId();
-        if (entry.iconPath() == null || iconTextures.containsKey(modId)
-                || failedIcons.contains(modId) || !requestedIcons.add(modId)) {
+        if (entry.iconPath() == null || ICON_TEXTURES.containsKey(modId)
+                || FAILED_ICONS.contains(modId) || !REQUESTED_ICONS.add(modId)) {
             return;
         }
         LoadingTracker.record("Loading assets", "Mod icon: " + modId);
@@ -682,27 +680,23 @@ public final class InstalledModsScreen extends MenuScaledScreen {
         }).whenComplete((image, failure) -> {
             if (failure != null) {
                 client.execute(() -> {
-                    requestedIcons.remove(modId);
-                    failedIcons.add(modId);
+                    REQUESTED_ICONS.remove(modId);
+                    FAILED_ICONS.add(modId);
                     LOGGER.warn("Could not read icon for installed mod '{}'; using fallback.", modId, failure);
                 });
                 return;
             }
             client.execute(() -> {
-                requestedIcons.remove(modId);
-                if (closed) {
-                    image.close();
-                    return;
-                }
+                REQUESTED_ICONS.remove(modId);
                 Identifier textureId = Identifier.fromNamespaceAndPath("tansclient", "installed-mods/" + modId);
                 try {
                     client.getTextureManager().register(textureId,
                             new DynamicTexture(() -> "HTR installed mod icon: " + modId, image));
-                    iconTextures.put(modId,
+                    ICON_TEXTURES.put(modId,
                             new TextureInfo(textureId, ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE));
                 } catch (RuntimeException error) {
                     image.close();
-                    failedIcons.add(modId);
+                    FAILED_ICONS.add(modId);
                     LOGGER.warn("Could not register icon for installed mod '{}'; using fallback.", modId, error);
                 }
             });
@@ -1019,12 +1013,6 @@ public final class InstalledModsScreen extends MenuScaledScreen {
 
     @Override
     public void removed() {
-        closed = true;
-        Minecraft client = Minecraft.getInstance();
-        for (TextureInfo texture : iconTextures.values()) {
-            client.getTextureManager().release(texture.id());
-        }
-        iconTextures.clear();
         super.removed();
     }
 

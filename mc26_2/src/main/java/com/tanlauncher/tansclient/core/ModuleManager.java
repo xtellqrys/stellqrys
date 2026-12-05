@@ -14,6 +14,8 @@ public final class ModuleManager {
     private final Map<String, Module> modules = new LinkedHashMap<>();
     private final List<Module> mutableHudModules = new ArrayList<>();
     private final List<Module> hudModulesView = Collections.unmodifiableList(mutableHudModules);
+    private final List<Module> mutableAllModules = new ArrayList<>();
+    private final List<Module> allModulesView = Collections.unmodifiableList(mutableAllModules);
     private final EnumMap<ModuleCategory, List<Module>> mutableByCategory = new EnumMap<>(ModuleCategory.class);
     private final EnumMap<ModuleCategory, List<Module>> categoryViews = new EnumMap<>(ModuleCategory.class);
 
@@ -30,6 +32,7 @@ public final class ModuleManager {
         if (modules.putIfAbsent(module.id(), module) != null) {
             throw new IllegalArgumentException("Duplicate module id: " + module.id());
         }
+        mutableAllModules.add(module);
         mutableByCategory.get(module.category()).add(module);
         if (module instanceof com.tanlauncher.tansclient.hud.HudModule) {
             mutableHudModules.add(module);
@@ -41,7 +44,7 @@ public final class ModuleManager {
     }
 
     public List<Module> all() {
-        return List.copyOf(modules.values());
+        return allModulesView;
     }
 
     public List<Module> inCategory(ModuleCategory category) {

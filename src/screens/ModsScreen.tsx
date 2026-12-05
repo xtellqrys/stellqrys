@@ -12,12 +12,14 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
+import { getPerformancePackSettings, PERFORMANCE_PACK_MODS } from '../lib/performancePack';
 import {
   getMinecraftDirectory,
   installHtrClient,
   installLocalMods,
   installFabricLoader,
   installModFromUrl,
+  installPerformancePack as installPerformancePackNative,
   listInstalledMods,
   getCurseForgeModDetails,
   getCurseForgeModFiles,
@@ -30,6 +32,7 @@ import {
   type CurseForgeMod,
   type CurseForgeFile,
   type InstalledMod,
+  type PerformancePackResult,
 } from '../tauri-commands';
 
 interface ModrinthProject {
@@ -566,6 +569,7 @@ function ModsManager({ view }: { view: ModsView }) {
   const [pendingUninstall, setPendingUninstall] = useState<string | null>(null);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
   const [uninstallToast, setUninstallToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [performanceResults, setPerformanceResults] = useState<PerformancePackResult[]>([]);
   const [openingModsFolder, setOpeningModsFolder] = useState(false);
   const dropZoneRef = useRef<HTMLDivElement>(null);
   const uninstallTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -584,6 +588,7 @@ function ModsManager({ view }: { view: ModsView }) {
     : selectedIsFabric ? 'Fabric Installed' : 'Install Fabric';
   const activeLoader = getProfileLoader(selectedVersionId || '');
   const selectedLoader = activeLoader === 'vanilla' ? 'fabric' : activeLoader;
+  const performancePack = getPerformancePackSettings(activeProfile);
 
   useEffect(() => {
     localStorage.setItem('tans-launcher-installed-mods', JSON.stringify(trackedMods));
@@ -1701,6 +1706,50 @@ function ModsManager({ view }: { view: ModsView }) {
     if (firstTarget) openInstallDialog(firstTarget);
   };
 
+  const installAutomaticPerformancePack = async () => {
+    if (!activeProfileId || !activeProfile || !gameDir || !selectedVersionId) return;
+    const supported = getSupportedHtrVersion(selectedVersionId);
+    if (!supported) {
+      setModNotice({
+        title: 'Fabric Required',
+        message: 'The Performance Pack requires a supported Fabric profile.',
+        kind: 'warning',
+      });
+      return;
+    }
+    setInstalling('performance-pack-automatic');
+    setPerformanceResults([]);
+    const settings = { ...performancePack, enabled: true };
+    updateProfile(activeProfileId, { performancePack: settings });
+    try {
+      const results = await installPerformancePackNative(
+        gameDir,
+        supported.minecraftVersion,
+        supported.loaderVersion,
+        PERFORMANCE_PACK_MODS.map(({ key }) => ({
+          key,
+          enabled: settings.mods[key],
+        })),
+      );
+      setPerformanceResults(results);
+      await refreshInstalled(gameDir);
+      const ready = results.filter((result) =>
+        result.status === 'installed' || result.status === 'cached'
+      ).length;
+      const skipped = results.length - ready;
+      setModNotice({
+        title: skipped ? 'Performance Pack Installed with Skips' : 'Performance Pack Installed',
+        message: `${ready} mod(s) are ready.${skipped ? ` ${skipped} were unavailable or failed and were left untouched.` : ''}`,
+        kind: skipped ? 'warning' : 'success',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setModNotice({ title: 'Performance Pack Failed', message, kind: 'error' });
+    } finally {
+      setInstalling(null);
+    }
+  };
+
   const filteredInstalledMods = installedMods.filter((installed) => {
     if (!installedModsFilter) return true;
     const tracked = trackedMods.find((mod) => mod.gameDir === gameDir && mod.fileName === installed.fileName);
@@ -1841,6 +1890,75 @@ function ModsManager({ view }: { view: ModsView }) {
               ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               : <Download className="mr-2 h-4 w-4" />}
             Install both HTR Client jars
+          </button>
+        </section>
+        <section className="card space-y-4 p-4" aria-labelledby="automatic-performance-pack-heading">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h3 id="automatic-performance-pack-heading" className="font-medium">Automatic Performance Pack</h3>
+              <p className="mt-1 text-caption text-text-muted">
+                Profile settings are saved automatically. Enabled mods are resolved from Modrinth,
+                hash-verified, and refreshed before Play. Unavailable mods are skipped.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-small">
+              <input
+                type="checkbox"
+                disabled={!activeProfile}
+                checked={performancePack.enabled}
+                onChange={(event) => {
+                  if (activeProfileId) {
+                    updateProfile(activeProfileId, {
+                      performancePack: { ...performancePack, enabled: event.target.checked },
+                    });
+                  }
+                }}
+              />
+              Install before launch
+            </label>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PERFORMANCE_PACK_MODS.map((mod) => {
+              const result = performanceResults.find((entry) => entry.key === mod.key);
+              return (
+                <label key={mod.key} className="flex items-start justify-between gap-3 rounded-md border border-border bg-surface-elevated p-3">
+                  <span>
+                    <span className="block font-medium">{mod.name}</span>
+                    <span className="text-caption text-text-muted">
+                      {result
+                        ? `${result.status}${result.version ? ` · ${result.version}` : ''}`
+                        : mod.description}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={performancePack.mods[mod.key]}
+                    disabled={!activeProfile}
+                    onChange={(event) => {
+                      if (activeProfileId) {
+                        updateProfile(activeProfileId, {
+                          performancePack: {
+                            ...performancePack,
+                            mods: { ...performancePack.mods, [mod.key]: event.target.checked },
+                          },
+                        });
+                      }
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => void installAutomaticPerformancePack()}
+            disabled={!activeProfile || !gameDir || !selectedVersionId || installing !== null}
+            className="btn-primary"
+          >
+            {installing === 'performance-pack-automatic'
+              ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              : <Download className="mr-2 h-4 w-4" />}
+            Install enabled mods now
           </button>
         </section>
         <div className="card flex flex-wrap items-center justify-between gap-4 p-4">

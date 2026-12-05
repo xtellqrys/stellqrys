@@ -44,7 +44,7 @@ public final class WaypointModule extends Module {
 
     public static void tick(Minecraft client) {
         WaypointModule module = instance;
-        if (module != null) {
+        if (module != null && module.isEnabled()) {
             module.tickPlayer(client);
         }
     }

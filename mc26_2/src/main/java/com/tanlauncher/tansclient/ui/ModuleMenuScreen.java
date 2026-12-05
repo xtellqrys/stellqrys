@@ -59,6 +59,9 @@ public final class ModuleMenuScreen extends Screen {
     private final List<CardWidgets> visibleCardWidgets = new ArrayList<>();
     private final Map<Module, String> moduleTitles = new LinkedHashMap<>();
     private final Map<Module, String> moduleDescriptions = new LinkedHashMap<>();
+    private final Map<Module, String> cardTitles = new LinkedHashMap<>();
+    private final Map<Module, List<String>> cardDescriptionLines = new LinkedHashMap<>();
+    private int cardTextWidth = -1;
     private final Map<Module, Integer> filteredModuleIndices = new LinkedHashMap<>();
     private float[] cardHoverStrength = new float[0];
     private final Map<String, WaypointWidgets> waypointWidgets = new LinkedHashMap<>();
@@ -413,6 +416,7 @@ public final class ModuleMenuScreen extends Screen {
         int contentWidth = moduleGridWidth();
         int columns = columnsForContent(contentWidth);
         int cardWidth = Math.max(1, (contentWidth - CARD_GAP * (columns - 1)) / columns);
+        updateCardTextLayout(cardWidth);
         moduleTitles.put(module, module.name());
         moduleDescriptions.put(module, module.description());
         Button status = new ModuleStatusButton(module, button -> {
@@ -1067,9 +1071,8 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
-            int titleWidth = Math.max(1, cardWidth - cardPadding * 2);
-            graphics.centeredText(this.font, UiTheme.text(UiText.clamp(this.font,
-                            moduleTitles.getOrDefault(module, module.name()), titleWidth)),
+            graphics.centeredText(this.font, UiTheme.text(cardTitles.getOrDefault(
+                            module, moduleTitles.getOrDefault(module, module.name()))),
                     left + cardWidth / 2, titleY, UiTheme.TEXT);
             if (module.isNew()) {
                 UiShape.rounded(graphics, left + cardWidth - cardPadding - 36, cardTop + cardPadding,
@@ -1080,15 +1083,14 @@ public final class ModuleMenuScreen extends Screen {
                         UiTheme.ACCENT, 0);
             }
                 int descriptionY = titleY + this.font.lineHeight + textGap;
-                List<String> descriptionLines = UiText.wrap(this.font,
-                        moduleDescriptions.getOrDefault(module, module.description()),
-                        Math.max(1, cardWidth - cardPadding * 2), UiMetrics.CARD_DESCRIPTION_LINES);
+                List<String> descriptionLines = cardDescriptionLines.getOrDefault(module, List.of());
                 for (int line = 0; line < descriptionLines.size(); line++) {
                     graphics.centeredText(this.font, UiTheme.text(descriptionLines.get(line)),
                             left + cardWidth / 2, descriptionY + line * this.font.lineHeight,
                             UiTheme.TEXT_SECONDARY);
                 }
         }
+
         graphics.disableScissor();
 
         if (filteredModules.isEmpty()) {
@@ -1108,6 +1110,23 @@ public final class ModuleMenuScreen extends Screen {
                     (trackHeight - thumbHeight) * displayedScrollOffset / maximumScroll);
             graphics.fill(trackX, trackTop, trackX + 2, trackTop + trackHeight, UiTheme.BORDER);
             graphics.fill(trackX - 1, thumbTop, trackX + 3, thumbTop + thumbHeight, UiTheme.ACCENT);
+        }
+    }
+
+    private void updateCardTextLayout(int cardWidth) {
+        int availableWidth = Math.max(1, cardWidth - cardHorizontalPadding(cardWidth) * 2);
+        if (availableWidth == cardTextWidth) {
+            return;
+        }
+        cardTextWidth = availableWidth;
+        cardTitles.clear();
+        cardDescriptionLines.clear();
+        for (Module module : modules.all()) {
+            cardTitles.put(module, UiText.clamp(this.font,
+                    moduleTitles.getOrDefault(module, module.name()), availableWidth));
+            cardDescriptionLines.put(module, UiText.wrap(this.font,
+                    moduleDescriptions.getOrDefault(module, module.description()),
+                    availableWidth, UiMetrics.CARD_DESCRIPTION_LINES));
         }
     }
 

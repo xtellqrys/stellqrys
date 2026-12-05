@@ -319,7 +319,8 @@ export function SettingsScreen() {
         music: { enabled: true, showPlayer: true, volume: 0.5, trackId: 'default', autoPauseOnLaunch: true, autoPauseOnHidden: true },
         game: {
           javaPath: '',
-          defaultMemory: { min: 512, max: 4096 },
+          automaticMemory: true,
+          defaultMemory: { min: 512, max: 2048 },
           customJvmArgs: '',
           gameDirectory: '',
           performanceProfile: 'balanced',
@@ -879,6 +880,23 @@ export function SettingsScreen() {
             </p>
           </div>
 
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input
+              type="checkbox"
+              checked={settings.game.automaticMemory}
+              onChange={(event) => updateSettings({
+                game: { ...settings.game, automaticMemory: event.target.checked },
+              })}
+              className="mt-1 h-4 w-4 rounded accent-primary"
+            />
+            <span>
+              <span className="block font-medium">Automatic memory allocation</span>
+              <span className="text-caption text-text-muted">
+                Use a system recommendation on launch. Turn this off for advanced manual control.
+              </span>
+            </span>
+          </label>
+
           <div className="glass-surface space-y-3 rounded-lg p-4">
             <label className="flex cursor-pointer items-start gap-3">
               <input
@@ -998,6 +1016,13 @@ export function SettingsScreen() {
                   <p className="text-caption text-text-muted">Detecting system resources…</p>
                 )}
               </div>
+              {systemInfo && (activeProfile?.memory.max ?? settings.game.defaultMemory.max) >
+                systemInfo.recommendedMemoryMb && (
+                <p className="text-caption text-warning" role="alert">
+                  This allocation exceeds the automatic recommendation. Keep at least half your RAM
+                  available for Windows and background applications.
+                </p>
+              )}
               {systemInfo && (
                 <button
                   type="button"
@@ -1055,6 +1080,7 @@ export function SettingsScreen() {
                 min={256}
                 max={activeProfile?.memory.max ?? settings.game.defaultMemory.max}
                 className="input"
+                disabled={settings.game.automaticMemory}
               />
             </div>
             <div className="space-y-2">
@@ -1064,7 +1090,7 @@ export function SettingsScreen() {
                 type="number"
                 value={activeProfile?.memory.max ?? settings.game.defaultMemory.max}
                 onChange={(e) => {
-                  const max = parseInt(e.target.value) || 4096;
+                  const max = parseInt(e.target.value) || 2048;
                   if (activeProfile) {
                     updateProfile(activeProfile.id, { memory: { ...activeProfile.memory, max } });
                   } else {
@@ -1074,6 +1100,7 @@ export function SettingsScreen() {
                 min={activeProfile?.memory.min ?? settings.game.defaultMemory.min}
                 max={16384}
                 className="input"
+                disabled={settings.game.automaticMemory}
               />
             </div>
           </div>

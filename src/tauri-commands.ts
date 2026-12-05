@@ -258,6 +258,29 @@ export async function installLocalMods(gameDir: string, sourcePaths: string[]): 
   return invokeNative('install_local_mods', { gameDir, sourcePaths });
 }
 
+export interface PerformancePackResult {
+  key: string;
+  name: string;
+  status: 'installed' | 'cached' | 'disabled' | 'skipped' | 'failed';
+  version?: string;
+  fileName?: string;
+  message?: string;
+}
+
+export async function installPerformancePack(
+  gameDir: string,
+  minecraftVersion: string,
+  fabricLoaderVersion: string,
+  selections: Array<{ key: string; enabled: boolean }>,
+): Promise<PerformancePackResult[]> {
+  return invokeNative('install_performance_pack', {
+    gameDir,
+    minecraftVersion,
+    fabricLoaderVersion,
+    selections,
+  });
+}
+
 export interface InstalledMod {
   fileName: string;
   enabled: boolean;

@@ -1,0 +1,751 @@
+use crate::paths;
+use serde::{Deserialize, Serialize};
+use sha1::{Digest as Sha1Digest, Sha1};
+use sha2::{Digest as Sha2Digest, Sha512};
+use std::{fs, io::Cursor, path::Path, time::SystemTime};
+use zip::ZipArchive;
+
+const API_ROOT: &str = "https://api.modrinth.com";
+const MAX_CACHE_FILES: usize = 32;
+const MAX_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PackMod {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub project_id: &'static str,
+}
+
+pub const PACK_MODS: &[PackMod] = &[
+    PackMod {
+        key: "sodium",
+        name: "Sodium",
+        project_id: "AANobbMI",
+    },
+    PackMod {
+        key: "iris",
+        name: "Iris",
+        project_id: "YL57xq9U",
+    },
+    PackMod {
+        key: "entity-culling",
+        name: "Entity Culling",
+        project_id: "NNAgCjsB",
+    },
+    PackMod {
+        key: "ferrite-core",
+        name: "FerriteCore",
+        project_id: "uXXizFIs",
+    },
+    PackMod {
+        key: "lithium",
+        name: "Lithium",
+        project_id: "gvQqBUqZ",
+    },
+    PackMod {
+        key: "immediately-fast",
+        name: "ImmediatelyFast",
+        project_id: "5ZwdcRci",
+    },
+    PackMod {
+        key: "cloth-config",
+        name: "Cloth Config API",
+        project_id: "9s6osm5g",
+    },
+];
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PerformancePackSelection {
+    pub key: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PerformancePackResult {
+    pub key: String,
+    pub name: String,
+    pub status: String,
+    pub version: Option<String>,
+    pub file_name: Option<String>,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct ProjectVersion {
+    #[serde(rename = "id")]
+    _id: String,
+    version_number: String,
+    game_versions: Vec<String>,
+    loaders: Vec<String>,
+    status: Option<String>,
+    files: Vec<ProjectFile>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct ProjectFile {
+    url: String,
+    filename: String,
+    primary: bool,
+    size: Option<u64>,
+    hashes: Hashes,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Hashes {
+    sha1: Option<String>,
+    sha512: Option<String>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct ManagedManifest {
+    #[serde(default)]
+    mods: std::collections::HashMap<String, ManagedMod>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct ManagedMod {
+    file_name: String,
+    sha512: String,
+}
+
+pub fn install(
+    game_dir: &str,
+    minecraft_version: &str,
+    fabric_loader_version: &str,
+    selections: &[PerformancePackSelection],
+) -> Result<Vec<PerformancePackResult>, String> {
+    if !safe_version(minecraft_version) || !safe_version(fabric_loader_version) {
+        return Err("Minecraft and Fabric Loader versions are invalid.".into());
+    }
+    let game = Path::new(game_dir);
+    paths::ensure_directory(game)?;
+    let manifest_path = game.join(".tanlauncher-performance-pack.json");
+    let mut manifest = read_manifest(&manifest_path);
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("HTRLauncher/1.0.44 performance-pack")
+        .timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| format!("Could not initialize Modrinth client: {error}"))?;
+    let mut results = Vec::new();
+
+    for definition in PACK_MODS {
+        let enabled = selections
+            .iter()
+            .find(|selection| selection.key == definition.key)
+            .is_none_or(|selection| selection.enabled);
+        if !enabled {
+            remove_managed_mod(game, definition.key, &mut manifest);
+            results.push(PerformancePackResult {
+                key: definition.key.into(),
+                name: definition.name.into(),
+                status: "disabled".into(),
+                version: None,
+                file_name: None,
+                message: None,
+            });
+            continue;
+        }
+
+        let result = match install_one(
+            &client,
+            game,
+            *definition,
+            minecraft_version,
+            fabric_loader_version,
+            manifest.mods.get(definition.key).cloned(),
+        ) {
+            Ok((version, file_name, sha512, from_cache)) => {
+                replace_managed_entry(game, &mut manifest, definition.key, &file_name, &sha512);
+                PerformancePackResult {
+                    key: definition.key.into(),
+                    name: definition.name.into(),
+                    status: if from_cache { "cached" } else { "installed" }.into(),
+                    version: Some(version),
+                    file_name: Some(file_name),
+                    message: None,
+                }
+            }
+            Err(InstallError::Unavailable(message)) => PerformancePackResult {
+                key: definition.key.into(),
+                name: definition.name.into(),
+                status: "skipped".into(),
+                version: None,
+                file_name: None,
+                message: Some(message),
+            },
+            Err(InstallError::Failure(message)) => PerformancePackResult {
+                key: definition.key.into(),
+                name: definition.name.into(),
+                status: "failed".into(),
+                version: None,
+                file_name: None,
+                message: Some(message),
+            },
+        };
+        results.push(result);
+    }
+    write_manifest(&manifest_path, &manifest)?;
+    prune_cache(&game.join(".tanlauncher-performance-cache"))?;
+    Ok(results)
+}
+
+enum InstallError {
+    Unavailable(String),
+    Failure(String),
+}
+
+fn install_one(
+    client: &reqwest::blocking::Client,
+    game: &Path,
+    definition: PackMod,
+    minecraft_version: &str,
+    loader_version: &str,
+    managed: Option<ManagedMod>,
+) -> Result<(String, String, String, bool), InstallError> {
+    let url = format!(
+        "{API_ROOT}/v2/project/{}/version?game_versions={}&loaders=%5B%22fabric%22%5D",
+        definition.project_id,
+        percent_encode_json_string(minecraft_version),
+    );
+    let response = client
+        .get(url)
+        .send()
+        .map_err(|error| InstallError::Failure(format!("Modrinth request failed: {error}")))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(InstallError::Unavailable(
+            "The Modrinth project is unavailable.".into(),
+        ));
+    }
+    if !response.status().is_success() {
+        return Err(InstallError::Failure(format!(
+            "Modrinth returned HTTP {}.",
+            response.status()
+        )));
+    }
+    let versions: Vec<ProjectVersion> = response
+        .json()
+        .map_err(|error| InstallError::Failure(format!("Invalid Modrinth response: {error}")))?;
+    let Some(version) = select_version(versions, minecraft_version) else {
+        return Err(InstallError::Unavailable(format!(
+            "No listed Fabric build supports Minecraft {minecraft_version}."
+        )));
+    };
+    let Some(file) = version
+        .files
+        .iter()
+        .find(|file| file.primary)
+        .or_else(|| version.files.first())
+        .cloned()
+    else {
+        return Err(InstallError::Unavailable(
+            "The compatible Modrinth version has no files.".into(),
+        ));
+    };
+    if !safe_mod_filename(&file.filename)
+        || file
+            .hashes
+            .sha1
+            .as_deref()
+            .is_none_or(|hash| !valid_hex(hash, 40))
+        || file
+            .hashes
+            .sha512
+            .as_deref()
+            .is_none_or(|hash| !valid_hex(hash, 128))
+    {
+        return Err(InstallError::Failure(
+            "Modrinth returned an invalid filename or checksum.".into(),
+        ));
+    }
+    if file.size.is_some_and(|size| size > 64 * 1024 * 1024) {
+        return Err(InstallError::Failure(
+            "The compatible mod file exceeds the 64 MiB safety limit.".into(),
+        ));
+    }
+    let sha512 = file.hashes.sha512.expect("validated hash");
+    let cache_dir = game.join(".tanlauncher-performance-cache");
+    paths::ensure_directory(&cache_dir).map_err(InstallError::Failure)?;
+    let cache_path = cache_dir.join(format!("{sha512}.jar"));
+    let (bytes, from_cache) = match fs::read(&cache_path) {
+        Ok(bytes) if valid_hashes(&bytes, file.hashes.sha1.as_deref(), Some(&sha512)).is_ok() => {
+            (bytes, true)
+        }
+        _ => {
+            let bytes = download_mod(client, &file.url).map_err(InstallError::Failure)?;
+            valid_hashes(&bytes, file.hashes.sha1.as_deref(), Some(&sha512))
+                .map_err(InstallError::Failure)?;
+            validate_fabric_jar(&bytes, minecraft_version, loader_version)
+                .map_err(|error| InstallError::Failure(format!("{}: {error}", definition.name)))?;
+            paths::atomic_write(&cache_path, &bytes).map_err(InstallError::Failure)?;
+            prune_cache(&cache_dir).map_err(InstallError::Failure)?;
+            (bytes, false)
+        }
+    };
+    validate_fabric_jar(&bytes, minecraft_version, loader_version)
+        .map_err(|error| InstallError::Failure(format!("{}: {error}", definition.name)))?;
+    let destination = game.join("mods").join(&file.filename);
+    if let Some(entry) = &managed {
+        if entry.file_name == file.filename {
+            remove_file_if_hash_matches(
+                &game.join("disabled_mods").join(&entry.file_name),
+                &entry.sha512,
+            );
+        }
+    }
+    if let Ok(existing) = fs::read(&destination) {
+        if valid_hashes(&existing, file.hashes.sha1.as_deref(), Some(&sha512)).is_ok() {
+            return Ok((version.version_number, file.filename, sha512, from_cache));
+        }
+        let managed_matches = managed.is_some_and(|entry| {
+            entry.file_name == file.filename
+                && valid_hashes(&existing, None, Some(&entry.sha512)).is_ok()
+        });
+        if !managed_matches {
+            return Err(InstallError::Failure(format!(
+                "A different untracked mod already uses {}.",
+                file.filename
+            )));
+        }
+    }
+    paths::ensure_directory(destination.parent().expect("mods parent"))
+        .map_err(InstallError::Failure)?;
+    paths::atomic_write(&destination, &bytes).map_err(InstallError::Failure)?;
+    Ok((version.version_number, file.filename, sha512, from_cache))
+}
+
+fn select_version(
+    mut versions: Vec<ProjectVersion>,
+    minecraft_version: &str,
+) -> Option<ProjectVersion> {
+    versions.retain(|version| {
+        version.status.as_deref().unwrap_or("listed") == "listed"
+            && version
+                .game_versions
+                .iter()
+                .any(|item| item == minecraft_version)
+            && version.loaders.iter().any(|item| item == "fabric")
+            && !version.files.is_empty()
+    });
+    versions
+        .into_iter()
+        .find(|version| !version.files.is_empty())
+}
+
+fn download_mod(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, String> {
+    let parsed = reqwest::Url::parse(url)
+        .map_err(|_| "Modrinth returned an invalid file URL.".to_string())?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("cdn.modrinth.com")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("Modrinth files must come from cdn.modrinth.com over HTTPS.".into());
+    }
+    let response = client
+        .get(parsed)
+        .send()
+        .map_err(|error| format!("Could not download Modrinth file: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("Mod download returned HTTP {}.", response.status()));
+    }
+    let bytes = response
+        .bytes()
+        .map_err(|error| format!("Could not read Modrinth file: {error}"))?;
+    if bytes.len() > 64 * 1024 * 1024 {
+        return Err("The downloaded mod exceeds the 64 MiB safety limit.".into());
+    }
+    Ok(bytes.to_vec())
+}
+
+fn validate_fabric_jar(
+    bytes: &[u8],
+    minecraft_version: &str,
+    loader_version: &str,
+) -> Result<(), String> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|_| "The downloaded file is not a valid JAR/ZIP archive.".to_string())?;
+    let mut metadata = String::new();
+    {
+        use std::io::Read;
+        archive
+            .by_name("fabric.mod.json")
+            .map_err(|_| "The file is not a Fabric mod (fabric.mod.json is missing).".to_string())?
+            .read_to_string(&mut metadata)
+            .map_err(|_| "Fabric mod metadata is unreadable.".to_string())?;
+    }
+    let json: serde_json::Value = serde_json::from_str(&metadata)
+        .map_err(|error| format!("Fabric mod metadata is invalid JSON: {error}"))?;
+    let Some(dependencies) = json.get("depends") else {
+        return Err("Fabric mod metadata does not declare dependencies.".into());
+    };
+    if let Some(minecraft) = dependencies.get("minecraft") {
+        if !constraint_accepts(minecraft, minecraft_version) {
+            return Err(format!(
+                "JAR metadata does not support Minecraft {minecraft_version}."
+            ));
+        }
+    } else {
+        return Err("Fabric mod metadata does not declare Minecraft compatibility.".into());
+    }
+    if let Some(loader) = dependencies.get("fabricloader") {
+        if !constraint_accepts(loader, loader_version) {
+            return Err(format!(
+                "JAR metadata does not support Fabric Loader {loader_version}."
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn constraint_accepts(value: &serde_json::Value, version: &str) -> bool {
+    match value {
+        serde_json::Value::String(constraint) => constraint
+            .split_ascii_whitespace()
+            .filter(|part| !part.is_empty())
+            .all(|clause| {
+                clause
+                    .split(',')
+                    .all(|part| clause_accepts(part.trim(), version))
+            }),
+        serde_json::Value::Array(values) => values
+            .iter()
+            .any(|value| constraint_accepts(value, version)),
+        _ => false,
+    }
+}
+
+fn clause_accepts(clause: &str, version: &str) -> bool {
+    if clause.is_empty() || clause == "*" {
+        return true;
+    }
+    let Some((operator, required)) = strip_operator(clause) else {
+        return false;
+    };
+    let Some(order) = compare_versions(version, required) else {
+        return false;
+    };
+    match operator {
+        "" | "=" => order == std::cmp::Ordering::Equal,
+        ">=" => order != std::cmp::Ordering::Less,
+        "<=" => order != std::cmp::Ordering::Greater,
+        ">" => order == std::cmp::Ordering::Greater,
+        "<" => order == std::cmp::Ordering::Less,
+        "~" | "^" => {
+            order != std::cmp::Ordering::Less
+                && upper_bound(required, operator == "^").is_some_and(|upper| {
+                    compare_versions(version, &upper) == Some(std::cmp::Ordering::Less)
+                })
+        }
+        _ => false,
+    }
+}
+
+fn upper_bound(version: &str, caret: bool) -> Option<String> {
+    let mut parts = version
+        .split(['-', '+'])
+        .next()?
+        .split('.')
+        .map(|part| part.parse::<u64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    let increment = if caret {
+        parts.iter().position(|part| *part != 0).unwrap_or(0)
+    } else {
+        parts.len().saturating_sub(2).min(1)
+    };
+    while parts.len() <= increment {
+        parts.push(0);
+    }
+    parts[increment] += 1;
+    for part in parts.iter_mut().skip(increment + 1) {
+        *part = 0;
+    }
+    Some(
+        parts
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join("."),
+    )
+}
+
+fn strip_operator(value: &str) -> Option<(&str, &str)> {
+    for operator in [">=", "<=", ">", "<", "=", "~", "^"] {
+        if let Some(required) = value.strip_prefix(operator) {
+            return (!required.is_empty()).then_some((operator, required));
+        }
+    }
+    (!value.is_empty()).then_some(("", value))
+}
+
+fn compare_versions(left: &str, right: &str) -> Option<std::cmp::Ordering> {
+    let parse = |value: &str| {
+        let version = value.split(['-', '+']).next()?;
+        if !version
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == '.')
+        {
+            return None;
+        }
+        Some(
+            version
+                .split('.')
+                .filter_map(|part| part.parse::<u64>().ok())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let left = parse(left)?;
+    let right = parse(right)?;
+    for index in 0..left.len().max(right.len()) {
+        let ordering = left
+            .get(index)
+            .copied()
+            .unwrap_or(0)
+            .cmp(&right.get(index).copied().unwrap_or(0));
+        if ordering != std::cmp::Ordering::Equal {
+            return Some(ordering);
+        }
+    }
+    Some(std::cmp::Ordering::Equal)
+}
+
+fn valid_hashes(bytes: &[u8], sha1: Option<&str>, sha512: Option<&str>) -> Result<(), String> {
+    if let Some(expected) = sha1 {
+        let actual = format!("{:x}", Sha1::digest(bytes));
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err("Downloaded mod failed SHA-1 validation.".into());
+        }
+    }
+    if let Some(expected) = sha512 {
+        let actual = <Sha512 as Sha2Digest>::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err("Downloaded mod failed SHA-512 validation.".into());
+        }
+    }
+    Ok(())
+}
+
+fn replace_managed_entry(
+    game: &Path,
+    manifest: &mut ManagedManifest,
+    key: &str,
+    file_name: &str,
+    sha512: &str,
+) {
+    if let Some(previous) = manifest.mods.get(key) {
+        if previous.file_name != file_name {
+            remove_file_if_hash_matches(
+                &game.join("mods").join(&previous.file_name),
+                &previous.sha512,
+            );
+            remove_file_if_hash_matches(
+                &game.join("disabled_mods").join(&previous.file_name),
+                &previous.sha512,
+            );
+        }
+    }
+    manifest.mods.insert(
+        key.into(),
+        ManagedMod {
+            file_name: file_name.into(),
+            sha512: sha512.into(),
+        },
+    );
+}
+
+fn remove_managed_mod(game: &Path, key: &str, manifest: &mut ManagedManifest) {
+    let Some(previous) = manifest.mods.remove(key) else {
+        return;
+    };
+    remove_file_if_hash_matches(
+        &game.join("mods").join(&previous.file_name),
+        &previous.sha512,
+    );
+    remove_file_if_hash_matches(
+        &game.join("disabled_mods").join(&previous.file_name),
+        &previous.sha512,
+    );
+}
+
+fn remove_file_if_hash_matches(path: &Path, expected_sha512: &str) {
+    let Ok(bytes) = fs::read(path) else {
+        return;
+    };
+    if valid_hashes(&bytes, None, Some(expected_sha512)).is_ok() {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn read_manifest(path: &Path) -> ManagedManifest {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write_manifest(path: &Path, manifest: &ManagedManifest) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(manifest)
+        .map_err(|error| format!("Could not serialize Performance Pack state: {error}"))?;
+    paths::atomic_write(path, &bytes)
+}
+
+fn prune_cache(cache_dir: &Path) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(cache_dir) else {
+        return Ok(());
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.is_file() {
+            files.push((
+                entry.path(),
+                metadata.len(),
+                metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            ));
+        }
+    }
+    files.sort_by_key(|(_, _, modified)| *modified);
+    let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
+    let mut count = files.len();
+    for (path, size, _) in files {
+        if count <= MAX_CACHE_FILES && total <= MAX_CACHE_BYTES {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            count -= 1;
+            total = total.saturating_sub(size);
+        }
+    }
+    Ok(())
+}
+
+fn safe_version(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._-+".contains(character))
+}
+
+fn safe_mod_filename(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 240
+        && value.to_ascii_lowercase().ends_with(".jar")
+        && Path::new(value).file_name().and_then(|name| name.to_str()) == Some(value)
+        && !value.contains(['/', '\\', ':', '\0'])
+}
+
+fn valid_hex(value: &str, length: usize) -> bool {
+    value.len() == length && value.chars().all(|character| character.is_ascii_hexdigit())
+}
+
+fn percent_encode_json_string(value: &str) -> String {
+    format!(
+        "%5B%22{}%22%5D",
+        value
+            .chars()
+            .map(|character| {
+                if character.is_ascii_alphanumeric() || "._-".contains(character) {
+                    character.to_string()
+                } else {
+                    format!("%{:02X}", character as u32)
+                }
+            })
+            .collect::<String>()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        clause_accepts, constraint_accepts, percent_encode_json_string, prune_cache,
+        safe_mod_filename, select_version, ProjectFile, ProjectVersion,
+    };
+    use std::{fs, time::SystemTime};
+
+    fn version(minecraft: &str, loader: &str, id: &str) -> ProjectVersion {
+        ProjectVersion {
+            _id: id.into(),
+            version_number: id.into(),
+            game_versions: vec![minecraft.into()],
+            loaders: vec![loader.into()],
+            status: Some("listed".into()),
+            files: vec![ProjectFile {
+                url: "https://cdn.modrinth.com/mod.jar".into(),
+                filename: "mod.jar".into(),
+                primary: true,
+                size: Some(1),
+                hashes: super::Hashes {
+                    sha1: Some("a".repeat(40)),
+                    sha512: Some("b".repeat(128)),
+                },
+            }],
+        }
+    }
+
+    #[test]
+    fn selects_only_exact_fabric_compatibility() {
+        let selected = select_version(
+            vec![
+                version("1.20.1", "fabric", "wrong-game"),
+                version("1.21.11", "forge", "wrong-loader"),
+                version("1.21.11", "fabric", "compatible"),
+            ],
+            "1.21.11",
+        )
+        .expect("compatible version");
+        assert_eq!(selected._id, "compatible");
+        assert!(select_version(vec![version("1.21.10", "fabric", "nope")], "1.21.11").is_none());
+    }
+
+    #[test]
+    fn validates_fabric_range_constraints_and_filenames() {
+        assert!(constraint_accepts(
+            &serde_json::Value::String(">=0.16.0 <1.0.0".into()),
+            "0.20.1",
+        ));
+        assert!(!clause_accepts(">=0.21", "0.20.1"));
+        assert!(!constraint_accepts(
+            &serde_json::Value::String("<1.21.11".into()),
+            "1.21.11",
+        ));
+        assert!(clause_accepts("^0.20.0", "0.20.1"));
+        assert!(!clause_accepts("^0.20.0", "0.21.0"));
+        assert!(clause_accepts("~1.21.9", "1.21.11"));
+        assert!(!clause_accepts("~1.21.9", "1.22.0"));
+        assert!(safe_mod_filename("sodium-fabric+mc1.21.11.jar"));
+        assert!(!safe_mod_filename("../sodium.jar"));
+        assert!(!safe_mod_filename("sodium.jar.txt"));
+    }
+
+    #[test]
+    fn encodes_modrinth_filter_and_bounds_cache() {
+        assert_eq!(percent_encode_json_string("1.21.11"), "%5B%221.21.11%22%5D");
+        let root = std::env::current_dir().expect("cwd").join(format!(
+            "performance-cache-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos(),
+        ));
+        fs::create_dir_all(&root).expect("create cache test");
+        for index in 0..34 {
+            fs::write(root.join(format!("{index}.jar")), vec![index as u8]).expect("cache file");
+        }
+        prune_cache(&root).expect("prune cache");
+        let count = fs::read_dir(&root).expect("read cache").count();
+        fs::remove_dir_all(&root).expect("clean cache test");
+        assert_eq!(count, 32);
+    }
+}

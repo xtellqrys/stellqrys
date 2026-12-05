@@ -8,14 +8,16 @@ use std::{
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 const ACCESS_API_BASE_URL: &str = "https://htr-launcher-access.htrlauncher.workers.dev";
 const MACHINE_ID_SALT: &str = "com.tan.launcher:friendly-access-v1";
 const ACCESS_PUBLIC_KEY_HEX: &str =
     "dbeff9602290b621dfcdf7c196a02299300be1a223b20b985dbd2076fa64048c";
 const TOKEN_FILE_NAME: &str = "access-token.json";
+const LAST_SERVER_CHECK_FILE_NAME: &str = "access-last-check.txt";
 const TEN_DAYS_SECONDS: u64 = 10 * 24 * 60 * 60;
+const OFFLINE_GRACE_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +51,13 @@ fn token_path(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|path| path.join(TOKEN_FILE_NAME))
+        .map_err(|error| format!("Could not find the app data directory: {error}"))
+}
+
+fn last_server_check_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|path| path.join(LAST_SERVER_CHECK_FILE_NAME))
         .map_err(|error| format!("Could not find the app data directory: {error}"))
 }
 
@@ -174,7 +183,29 @@ fn store_token(app: &AppHandle, token: &SignedToken, id: &str) -> Result<(), Str
         .map_err(|error| format!("Could not create the app data directory: {error}"))?;
     let contents = serde_json::to_vec(token)
         .map_err(|error| format!("Could not serialize the access token: {error}"))?;
-    fs::write(path, contents).map_err(|error| format!("Could not save the access token: {error}"))
+    fs::write(path, contents)
+        .map_err(|error| format!("Could not save the access token: {error}"))?;
+    fs::write(last_server_check_path(app)?, current_time()?.to_string())
+        .map_err(|error| format!("Could not save the access check time: {error}"))
+}
+
+fn cached_token_within_offline_grace(app: &AppHandle, token: Option<SignedToken>) -> bool {
+    if token.is_none() {
+        return false;
+    }
+    let Ok(path) = last_server_check_path(app) else {
+        return false;
+    };
+    let Ok(last_check) = fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(last_check) = last_check.trim().parse::<u64>() else {
+        return false;
+    };
+    let Ok(now) = current_time() else {
+        return false;
+    };
+    now.saturating_sub(last_check) <= OFFLINE_GRACE_SECONDS
 }
 
 fn http_client() -> Result<Client, String> {
@@ -249,58 +280,22 @@ fn refresh_from_server(app: &AppHandle, id: &str) -> Result<AccessResponse, Stri
     save_approved_token(app, id, remote_status(id)?)
 }
 
-fn start_background_refresh(app: AppHandle, id: String) {
-    use std::sync::OnceLock;
-    static REFRESH_STARTED: OnceLock<std::sync::atomic::AtomicBool> = OnceLock::new();
-    let started = REFRESH_STARTED.get_or_init(|| std::sync::atomic::AtomicBool::new(false));
-    if started.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(move || loop {
-        match refresh_from_server(&app, &id) {
-            Ok(response) if !response.authorized => {
-                if let Err(error) = app.emit("access-revoked", response.status) {
-                    eprintln!("Could not notify the UI that access changed: {error}");
-                }
-                started.store(false, std::sync::atomic::Ordering::SeqCst);
-                return;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                eprintln!("Could not refresh the access token: {error}");
-                match read_valid_token(&app, &id) {
-                    Ok(Some(_)) => {}
-                    Ok(None) => {
-                        if let Err(error) = app.emit("access-revoked", "expired") {
-                            eprintln!("Could not notify the UI that access expired: {error}");
-                        }
-                        started.store(false, std::sync::atomic::Ordering::SeqCst);
-                        return;
-                    }
-                    Err(error) => {
-                        eprintln!("Could not validate the saved access token: {error}");
-                    }
-                }
-            }
-        }
-        std::thread::sleep(Duration::from_secs(5 * 60));
-    });
-}
-
 pub fn check_access(app: &AppHandle) -> Result<AccessResponse, String> {
     let id = machine_id()?;
-    if read_valid_token(app, &id)?.is_some() {
-        start_background_refresh(app.clone(), id);
-        return Ok(AccessResponse {
-            status: "approved".into(),
-            authorized: true,
-        });
+    let cached_token = read_valid_token(app, &id)?;
+    match refresh_from_server(app, &id) {
+        Ok(response) => Ok(response),
+        Err(error) if cached_token_within_offline_grace(app, cached_token) => {
+            eprintln!(
+                "Could not refresh access once at startup; using a valid cached token: {error}"
+            );
+            Ok(AccessResponse {
+                status: "approved".into(),
+                authorized: true,
+            })
+        }
+        Err(error) => Err(error),
     }
-    let response = refresh_from_server(app, &id)?;
-    if response.authorized {
-        start_background_refresh(app.clone(), id);
-    }
-    Ok(response)
 }
 
 pub fn request_access(app: &AppHandle, name: String) -> Result<AccessResponse, String> {
@@ -317,11 +312,7 @@ pub fn request_access(app: &AppHandle, name: String) -> Result<AccessResponse, S
         .map_err(|error| format!("Could not contact the access server: {error}"))?;
     let status = response_status(response)?;
     if status.status == "approved" {
-        let result = save_approved_token(app, &id, remote_status(&id)?)?;
-        if result.authorized {
-            start_background_refresh(app.clone(), id);
-        }
-        Ok(result)
+        save_approved_token(app, &id, remote_status(&id)?)
     } else {
         Ok(AccessResponse {
             status: status.status,
@@ -336,6 +327,18 @@ pub fn require_access(app: &AppHandle) -> Result<(), String> {
         Ok(())
     } else {
         Err("This device is not approved to use HTR Launcher.".into())
+    }
+}
+
+pub fn require_launch_access(app: &AppHandle) -> Result<(), String> {
+    let response = check_access(app)?;
+    if response.authorized {
+        Ok(())
+    } else {
+        Err(format!(
+            "This device cannot launch Minecraft because its access status is {}.",
+            response.status
+        ))
     }
 }
 

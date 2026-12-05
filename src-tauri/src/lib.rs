@@ -12,6 +12,7 @@ mod manifest;
 mod media;
 mod microsoft;
 mod paths;
+mod performance_pack;
 mod presence;
 mod resource_packs;
 mod secrets;
@@ -267,7 +268,7 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
-    require_access(&app)?;
+    access::require_launch_access(&app)?;
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -471,8 +472,7 @@ fn set_discord_presence_enabled(
     state: tauri::State<'_, LauncherState>,
 ) -> Result<(), String> {
     require_access(&app)?;
-    state.presence.set_enabled(enabled);
-    Ok(())
+    state.presence.set_enabled(enabled)
 }
 
 #[tauri::command]
@@ -717,6 +717,26 @@ async fn install_local_mods(
 ) -> Result<Vec<String>, String> {
     require_access(&app)?;
     run_blocking(move || downloads::install_local_mods(&game_dir, &source_paths)).await?
+}
+
+#[tauri::command]
+async fn install_performance_pack(
+    game_dir: String,
+    minecraft_version: String,
+    fabric_loader_version: String,
+    selections: Vec<performance_pack::PerformancePackSelection>,
+    app: tauri::AppHandle,
+) -> Result<Vec<performance_pack::PerformancePackResult>, String> {
+    require_access(&app)?;
+    run_blocking(move || {
+        performance_pack::install(
+            &game_dir,
+            &minecraft_version,
+            &fabric_loader_version,
+            &selections,
+        )
+    })
+    .await?
 }
 
 // [ADDED] Enumerate installed mods in the native layer so user-selected paths stay outside frontend FS access.
@@ -990,6 +1010,7 @@ pub fn run() {
             set_resource_pack_enabled,
             install_mod_from_url,
             install_local_mods,
+            install_performance_pack,
             list_installed_mods,
             open_mods_folder,
             set_mod_enabled,
