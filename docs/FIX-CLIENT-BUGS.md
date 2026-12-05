@@ -8,6 +8,7 @@
 - Mod Menu is licensed under MIT (Copyright 2018-2020 Prospector). The license notice was added to `THIRD_PARTY_LICENSES`; the jar is not bundled.
 - Fixed 1.21.11 custom-font resource validation and fallback behavior. Invalid or missing custom resources fall back to Minecraft's default font and warnings are de-duplicated.
 - Replaced non-ASCII bullet and separator text in the modified 1.21.11 changelog/credits and world label paths with ASCII alternatives. Arrow/star glyphs that remain in shared HUD code are covered by Unicode/default fallback and should be checked in-game.
+- Fixed Performance Pack JAR validation: Modrinth compatibility remains authoritative, and Fabric metadata is now validated only when `minecraft` or `fabricloader` constraints are actually declared. Mods with no explicit dependency keys no longer become false "Partially Available" failures.
 - Centered the 1.21.11 title and pause menu layouts with responsive sizes and the existing menu spacing helpers.
 - Added one central Rust-supported-version setting: `SUPPORTED_MINECRAFT_VERSIONS = ["1.21.11"]`.
 - Hidden all 26.2 and other launcher version choices. Existing unsupported saved profiles remain stored and are marked unsupported; they cannot launch.

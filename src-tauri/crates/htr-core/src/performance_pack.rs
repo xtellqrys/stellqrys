@@ -378,23 +378,20 @@ fn validate_fabric_jar(
     }
     let json: serde_json::Value = serde_json::from_str(&metadata)
         .map_err(|error| format!("Fabric mod metadata is invalid JSON: {error}"))?;
-    let Some(dependencies) = json.get("depends") else {
-        return Err("Fabric mod metadata does not declare dependencies.".into());
-    };
-    if let Some(minecraft) = dependencies.get("minecraft") {
-        if !constraint_accepts(minecraft, minecraft_version) {
-            return Err(format!(
-                "JAR metadata does not support Minecraft {minecraft_version}."
-            ));
+    if let Some(dependencies) = json.get("depends").and_then(|value| value.as_object()) {
+        if let Some(minecraft) = dependencies.get("minecraft") {
+            if !constraint_accepts(minecraft, minecraft_version) {
+                return Err(format!(
+                    "JAR metadata does not support Minecraft {minecraft_version}."
+                ));
+            }
         }
-    } else {
-        return Err("Fabric mod metadata does not declare Minecraft compatibility.".into());
-    }
-    if let Some(loader) = dependencies.get("fabricloader") {
-        if !constraint_accepts(loader, loader_version) {
-            return Err(format!(
-                "JAR metadata does not support Fabric Loader {loader_version}."
-            ));
+        if let Some(loader) = dependencies.get("fabricloader") {
+            if !constraint_accepts(loader, loader_version) {
+                return Err(format!(
+                    "JAR metadata does not support Fabric Loader {loader_version}."
+                ));
+            }
         }
     }
     Ok(())
@@ -669,9 +666,11 @@ fn percent_encode_json_string(value: &str) -> String {
 mod tests {
     use super::{
         clause_accepts, constraint_accepts, percent_encode_json_string, prune_cache,
-        safe_mod_filename, select_version, ProjectFile, ProjectVersion,
+        safe_mod_filename, select_version, validate_fabric_jar, ProjectFile, ProjectVersion,
     };
-    use std::{fs, time::SystemTime};
+    use std::{fs, io::Write, time::SystemTime};
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
 
     fn version(minecraft: &str, loader: &str, id: &str) -> ProjectVersion {
         ProjectVersion {
@@ -726,6 +725,20 @@ mod tests {
         assert!(safe_mod_filename("sodium-fabric+mc1.21.11.jar"));
         assert!(!safe_mod_filename("../sodium.jar"));
         assert!(!safe_mod_filename("sodium.jar.txt"));
+    }
+
+    #[test]
+    fn permits_mod_metadata_without_explicit_dependency_keys() {
+        let mut archive = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        archive
+            .start_file("fabric.mod.json", SimpleFileOptions::default())
+            .expect("start metadata");
+        archive
+            .write_all(br#"{"schemaVersion":1,"id":"compatibility_example","version":"1.0.0"}"#)
+            .expect("write metadata");
+        let bytes = archive.finish().expect("finish jar").into_inner();
+        validate_fabric_jar(&bytes, "1.21.11", "0.20.1")
+            .expect("Modrinth compatibility is sufficient when dependencies are omitted");
     }
 
     #[test]
