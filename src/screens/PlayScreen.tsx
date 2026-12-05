@@ -455,6 +455,12 @@ export function PlayScreen() {
         clearLaunchCancelRequest();
         launchedProfileIdRef.current = activeProfileId;
         setIsGameRunning(true);
+        if (activeProfile) {
+          updateProfile(activeProfile.id, {
+            sessionCount: (activeProfile.sessionCount || 0) + 1,
+            lastPlayedAt: Date.now(),
+          });
+        }
         addLog({ level: 'info', message: 'Game launched successfully', context: { pid: result.pid } });
         setLaunchProgress({ stage: 'Game started!', progress: 100 });
 
@@ -524,8 +530,36 @@ export function PlayScreen() {
         (profile) => profile.id === profileId,
       );
       if (currentProfile && elapsedSeconds > 0) {
+        const startedDate = new Date(startedAt);
+        const date = `${startedDate.getFullYear()}-${String(startedDate.getMonth() + 1).padStart(2, '0')}-${String(startedDate.getDate()).padStart(2, '0')}`;
+        const addHourlySession = (hourlySessions?: number[]) => {
+          const hours = hourlySessions ? [...hourlySessions] : Array.from({ length: 24 }, () => 0);
+          hours[startedDate.getHours()] = (hours[startedDate.getHours()] || 0) + 1;
+          return hours;
+        };
+        const previousHistory = currentProfile.playHistory || [];
+        const existingDay = previousHistory.find((entry) => entry.date === date);
+        const playHistory = existingDay
+          ? previousHistory.map((entry) => entry.date === date
+              ? {
+                  ...entry,
+                  seconds: entry.seconds + elapsedSeconds,
+                  sessions: entry.sessions + 1,
+                  hourlySessions: addHourlySession(entry.hourlySessions),
+                }
+              : entry)
+          : [
+              ...previousHistory,
+              {
+                date,
+                seconds: elapsedSeconds,
+                sessions: 1,
+                hourlySessions: addHourlySession(),
+              },
+            ].slice(-31);
         updateProfile(profileId, {
           playtimeSeconds: (currentProfile.playtimeSeconds || 0) + elapsedSeconds,
+          playHistory,
         });
       }
       launchedProfileIdRef.current = null;

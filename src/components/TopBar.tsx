@@ -7,7 +7,7 @@ import { QuickSearch } from './QuickSearch';
 import { MicrosoftMark } from './MicrosoftMark';
 import { MinecraftSkinHead } from './MinecraftSkinHead';
 import { DownloadsPopover } from './DownloadsPopover';
-import { Check, ChevronDown, Copy, Maximize, Minus, MoreHorizontal, User, X } from 'lucide-react';
+import { BarChart3, Boxes, Check, ChevronDown, Compass, Copy, Home, Maximize, Minus, MoreHorizontal, User, X } from 'lucide-react';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 import { showMessage } from '../tauri-commands';
@@ -15,6 +15,7 @@ import appPackage from '../../package.json';
 
 export function TopBar() {
   const {
+    activeTab,
     addLog,
     isLaunching,
     updateSettings,
@@ -29,6 +30,12 @@ export function TopBar() {
   const [isMaximized, setIsMaximized] = React.useState(false);
   const accountButtonRef = React.useRef<HTMLButtonElement>(null);
   const accountMenuOpen = activePopoverId === 'top-account';
+  const primaryNavigation = [
+    { id: 'play' as const, label: 'Home', icon: Home },
+    { id: 'profiles' as const, label: 'Versions', icon: Boxes },
+    { id: 'find-mods' as const, label: 'Browse', icon: Compass },
+    { id: 'stats' as const, label: 'Stats', icon: BarChart3 },
+  ];
   const [expandedAccountActionsId, setExpandedAccountActionsId] = React.useState<string | null>(null);
   const [pendingRemoveAccountId, setPendingRemoveAccountId] = React.useState<string | null>(null);
   // [FIXED] Use Tauri's window API instead of unregistered invoke commands.
@@ -210,6 +217,25 @@ export function TopBar() {
       className="launcher-topbar drag-region glass-surface sticky top-0 z-[var(--z-sticky)] items-center gap-4 px-4"
       role="banner"
     >
+      <nav className="topbar-primary-nav drag-region no-drag" aria-label="Launcher">
+        {primaryNavigation.map(({ id, label, icon: Icon }) => {
+          const selected = activeTab === id
+            || (id === 'profiles' && activeTab === 'accounts')
+            || (id === 'find-mods' && activeTab === 'mods');
+          return (
+            <button
+              type="button"
+              key={id}
+              className={`topbar-primary-nav__item ${selected ? 'topbar-primary-nav__item--active' : ''}`}
+              onClick={() => setActiveTab(id)}
+              aria-current={selected ? 'page' : undefined}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
       <div className="topbar-search-slot drag-region no-drag flex min-w-0 items-center">
         <div className="w-full max-w-[520px]">
           <QuickSearch />

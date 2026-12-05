@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProfileStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
-import { Plus, Trash2, Edit, Copy, Box as Cube, Save, X } from 'lucide-react';
+import { Plus, Trash2, Edit, Copy, Box as Cube, Save, X, Eye } from 'lucide-react';
 import { AlertCircle, CheckCircle2, Loader2, ShieldCheck, Wrench } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
@@ -33,6 +33,8 @@ type IntegrityCheckState = {
   error?: string;
 };
 
+type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'shaders' | 'textures' | 'settings';
+
 const HTR_FABRIC_VERSION_OPTIONS = HTR_CLIENT_VERSIONS.flatMap((version) => {
   const versionId = getHtrFabricProfileId(version.minecraftVersion);
   return versionId
@@ -52,7 +54,7 @@ function formatPlaytime(seconds = 0): string {
 }
 
 export function ProfilesScreen() {
-  const { activeTab, setActiveTab, addLog, settings } = useAppStore();
+  const { activeTab, setActiveTab, addLog, settings, setLaunchLogExpanded } = useAppStore();
   const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
   const { manifest } = useVersionStore();
   const { accounts } = useAccountStore();
@@ -62,6 +64,11 @@ export function ProfilesScreen() {
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [integrityChecks, setIntegrityChecks] = useState<Record<string, IntegrityCheckState>>({});
+  const [detailProfileId, setDetailProfileId] = useState<string | null>(activeProfileId);
+  const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
+  const detailProfile = profiles.find((profile) => profile.id === detailProfileId)
+    || profiles.find((profile) => profile.id === activeProfileId)
+    || profiles[0];
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -305,8 +312,8 @@ export function ProfilesScreen() {
     <div className="max-w-6xl mx-auto space-y-6 animate-in">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-heading font-semibold">Profiles</h1>
-          <p className="text-caption text-text-muted">Manage launch settings and Minecraft accounts.</p>
+          <h1 className="text-heading font-semibold">Versions</h1>
+          <p className="text-caption text-text-muted">Choose a Fabric version, manage launch settings, and verify files.</p>
         </div>
         {!showingAccounts && (
           <button
@@ -316,7 +323,7 @@ export function ProfilesScreen() {
             className="btn-primary flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
-            New Profile
+            New Version
           </button>
         )}
       </div>
@@ -334,7 +341,7 @@ export function ProfilesScreen() {
             !showingAccounts ? 'border-primary text-text' : 'border-transparent text-text-muted hover:text-text'
           }`}
         >
-          Your profiles
+          Your versions
         </button>
         <button
           type="button"
@@ -359,7 +366,7 @@ export function ProfilesScreen() {
       ) : (
       <div id="profiles-panel" role="tabpanel" aria-labelledby="profiles-tab" className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-small font-medium text-text-muted">{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}</h2>
+        <h2 className="text-small font-medium text-text-muted">{profiles.length} {profiles.length === 1 ? 'version' : 'versions'}</h2>
         <span className="text-caption text-text-subtle">{accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}</span>
       </div>
 
@@ -392,11 +399,14 @@ export function ProfilesScreen() {
                 <div className="mb-4 flex items-start justify-between">
                   <div className="min-w-0">
                     <h3 className="truncate font-semibold" title={profile.name}>{profile.name}</h3>
-                    <p className="text-caption text-text-muted">{profile.versionId}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="badge badge-primary">Fabric</span>
+                      <span className="text-caption text-text-muted">{getMinecraftVersion(profile.versionId)}</span>
+                    </div>
                     <p className="text-caption text-text-subtle">Playtime · {formatPlaytime(profile.playtimeSeconds)}</p>
                   </div>
                   <span className={`badge shrink-0 ${profile.id === activeProfileId ? 'badge-success' : profile.isDefault ? 'badge-primary' : 'bg-surface-elevated text-text-muted'}`}>
-                    {profile.id === activeProfileId ? 'Active' : profile.isDefault ? 'Default' : 'Profile'}
+                    {profile.id === activeProfileId ? 'Selected' : profile.isDefault ? 'Default' : 'Version'}
                   </span>
                 </div>
 
@@ -427,6 +437,22 @@ export function ProfilesScreen() {
                       Use profile
                     </button>
                   )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailProfileId(profile.id);
+                    setDetailTab('overview');
+                    requestAnimationFrame(() => document.getElementById('version-details')?.scrollIntoView({
+                      behavior: settings.reduceMotion ? 'auto' : 'smooth',
+                      block: 'start',
+                    }));
+                  }}
+                  className="btn-secondary btn-icon"
+                  aria-label={`View ${profile.name} details`}
+                  title="View details"
+                >
+                  <Eye className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => handleEdit(profile)}
@@ -524,6 +550,83 @@ export function ProfilesScreen() {
         </div>
       )}
       </div>
+      )}
+
+      {!showingAccounts && detailProfile && (
+        <section id="version-details" className="glass-surface scroll-mt-4 rounded-xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">Version details</p>
+              <h2 className="mt-1 text-2xl font-semibold">{detailProfile.name}</h2>
+              <p className="mt-1 text-caption text-text-muted">
+                Minecraft {getMinecraftVersion(detailProfile.versionId)} · Fabric · HTR Client
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setActiveProfile(detailProfile.id);
+                  setActiveTab('play');
+                }}
+              >
+                Launch
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>
+                Settings
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border" role="tablist" aria-label="Version details">
+            {(['overview', 'logs', 'mods', 'shaders', 'textures', 'settings'] as VersionDetailTab[]).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={detailTab === tab}
+                className={`shrink-0 border-b-2 px-3 py-2 text-small font-medium capitalize ${
+                  detailTab === tab ? 'border-primary text-text' : 'border-transparent text-text-muted hover:text-text'
+                }`}
+                onClick={() => {
+                  setDetailTab(tab);
+                  if (tab === 'logs') {
+                    setActiveTab('play');
+                    setLaunchLogExpanded(true);
+                  } else if (tab === 'mods') {
+                    setActiveTab('mods');
+                  } else if (tab === 'textures') {
+                    setActiveTab('textures');
+                  } else if (tab === 'shaders') {
+                    setActiveTab('find-mods');
+                  } else if (tab === 'settings') {
+                    setActiveTab('settings');
+                  }
+                }}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          {detailTab === 'overview' && (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <DetailStat label="Total playtime" value={formatPlaytime(detailProfile.playtimeSeconds)} />
+              <DetailStat label="Sessions" value={String(detailProfile.sessionCount || 0)} />
+              <DetailStat
+                label="Average session"
+                value={detailProfile.sessionCount
+                  ? formatPlaytime((detailProfile.playtimeSeconds || 0) / detailProfile.sessionCount)
+                  : '0m'}
+              />
+              <DetailStat
+                label="Active days"
+                value={String(new Set((detailProfile.playHistory || []).map((entry) => entry.date)).size)}
+              />
+            </div>
+          )}
+        </section>
       )}
 
       {!showingAccounts && showCreateModal && createPortal(
@@ -746,6 +849,15 @@ export function ProfilesScreen() {
         </div>,
         document.body
       )}
+    </div>
+  );
+}
+
+function DetailStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-surface-elevated/40 p-3">
+      <p className="text-caption text-text-muted">{label}</p>
+      <p className="mt-1 text-xl font-semibold">{value}</p>
     </div>
   );
 }

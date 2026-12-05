@@ -186,7 +186,7 @@ export const useAppStore = create<AppState>()(
         const state = (persistedState ?? {}) as Partial<AppState>;
         const settings = state.settings;
         const activeTab = state.activeTab && [
-          'play', 'profiles', 'accounts', 'mods', 'textures', 'skins', 'news', 'settings', 'about',
+          'play', 'profiles', 'accounts', 'mods', 'find-mods', 'stats', 'textures', 'skins', 'news', 'settings', 'about',
         ].includes(state.activeTab)
           ? state.activeTab
           : 'play';

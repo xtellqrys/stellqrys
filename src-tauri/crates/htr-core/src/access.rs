@@ -5,10 +5,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
 
 const ACCESS_API_BASE_URL: &str = "https://htr-launcher-access.htrlauncher.workers.dev";
 const MACHINE_ID_SALT: &str = "com.tan.launcher:friendly-access-v1";
@@ -47,22 +46,16 @@ struct StatusResponse {
     token: Option<SignedToken>,
 }
 
-fn token_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|path| path.join(TOKEN_FILE_NAME))
-        .map_err(|error| format!("Could not find the app data directory: {error}"))
+fn token_path(app_data_dir: &Path) -> Result<PathBuf, String> {
+    Ok(app_data_dir.join(TOKEN_FILE_NAME))
 }
 
-fn last_server_check_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|path| path.join(LAST_SERVER_CHECK_FILE_NAME))
-        .map_err(|error| format!("Could not find the app data directory: {error}"))
+fn last_server_check_path(app_data_dir: &Path) -> Result<PathBuf, String> {
+    Ok(app_data_dir.join(LAST_SERVER_CHECK_FILE_NAME))
 }
 
-fn remove_token(app: &AppHandle) -> Result<(), String> {
-    let path = token_path(app)?;
+fn remove_token(app_data_dir: &Path) -> Result<(), String> {
+    let path = token_path(app_data_dir)?;
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -150,8 +143,8 @@ pub fn machine_id() -> Result<String, String> {
     }
 }
 
-fn read_valid_token(app: &AppHandle, id: &str) -> Result<Option<SignedToken>, String> {
-    let path = token_path(app)?;
+fn read_valid_token(app_data_dir: &Path, id: &str) -> Result<Option<SignedToken>, String> {
+    let path = token_path(app_data_dir)?;
     let contents = match fs::read(&path) {
         Ok(contents) => contents,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -160,22 +153,22 @@ fn read_valid_token(app: &AppHandle, id: &str) -> Result<Option<SignedToken>, St
     let token = match serde_json::from_slice::<SignedToken>(&contents) {
         Ok(token) => token,
         Err(_) => {
-            remove_token(app)?;
+            remove_token(app_data_dir)?;
             return Ok(None);
         }
     };
     if !verify_token(&token, id, current_time()?)? {
-        remove_token(app)?;
+        remove_token(app_data_dir)?;
         return Ok(None);
     }
     Ok(Some(token))
 }
 
-fn store_token(app: &AppHandle, token: &SignedToken, id: &str) -> Result<(), String> {
+fn store_token(app_data_dir: &Path, token: &SignedToken, id: &str) -> Result<(), String> {
     if !verify_token(token, id, current_time()?)? {
         return Err("The server returned an invalid or expired access token.".into());
     }
-    let path = token_path(app)?;
+    let path = token_path(app_data_dir)?;
     let parent = path
         .parent()
         .ok_or_else(|| "The app data directory is unavailable.".to_string())?;
@@ -185,15 +178,18 @@ fn store_token(app: &AppHandle, token: &SignedToken, id: &str) -> Result<(), Str
         .map_err(|error| format!("Could not serialize the access token: {error}"))?;
     fs::write(path, contents)
         .map_err(|error| format!("Could not save the access token: {error}"))?;
-    fs::write(last_server_check_path(app)?, current_time()?.to_string())
-        .map_err(|error| format!("Could not save the access check time: {error}"))
+    fs::write(
+        last_server_check_path(app_data_dir)?,
+        current_time()?.to_string(),
+    )
+    .map_err(|error| format!("Could not save the access check time: {error}"))
 }
 
-fn cached_token_within_offline_grace(app: &AppHandle, token: Option<SignedToken>) -> bool {
+fn cached_token_within_offline_grace(app_data_dir: &Path, token: Option<SignedToken>) -> bool {
     if token.is_none() {
         return false;
     }
-    let Ok(path) = last_server_check_path(app) else {
+    let Ok(path) = last_server_check_path(app_data_dir) else {
         return false;
     };
     let Ok(last_check) = fs::read_to_string(path) else {
@@ -255,12 +251,12 @@ fn remote_status(id: &str) -> Result<StatusResponse, String> {
 }
 
 fn save_approved_token(
-    app: &AppHandle,
+    app_data_dir: &Path,
     id: &str,
     response: StatusResponse,
 ) -> Result<AccessResponse, String> {
     if response.status != "approved" {
-        remove_token(app)?;
+        remove_token(app_data_dir)?;
         return Ok(AccessResponse {
             status: response.status,
             authorized: false,
@@ -269,23 +265,23 @@ fn save_approved_token(
     let token = response.token.ok_or_else(|| {
         "The access server approved this device but did not return a token.".to_string()
     })?;
-    store_token(app, &token, id)?;
+    store_token(app_data_dir, &token, id)?;
     Ok(AccessResponse {
         status: "approved".into(),
         authorized: true,
     })
 }
 
-fn refresh_from_server(app: &AppHandle, id: &str) -> Result<AccessResponse, String> {
-    save_approved_token(app, id, remote_status(id)?)
+fn refresh_from_server(app_data_dir: &Path, id: &str) -> Result<AccessResponse, String> {
+    save_approved_token(app_data_dir, id, remote_status(id)?)
 }
 
-pub fn check_access(app: &AppHandle) -> Result<AccessResponse, String> {
+pub fn check_access(app_data_dir: &Path) -> Result<AccessResponse, String> {
     let id = machine_id()?;
-    let cached_token = read_valid_token(app, &id)?;
-    match refresh_from_server(app, &id) {
+    let cached_token = read_valid_token(app_data_dir, &id)?;
+    match refresh_from_server(app_data_dir, &id) {
         Ok(response) => Ok(response),
-        Err(error) if cached_token_within_offline_grace(app, cached_token) => {
+        Err(error) if cached_token_within_offline_grace(app_data_dir, cached_token) => {
             eprintln!(
                 "Could not refresh access once at startup; using a valid cached token: {error}"
             );
@@ -298,7 +294,7 @@ pub fn check_access(app: &AppHandle) -> Result<AccessResponse, String> {
     }
 }
 
-pub fn request_access(app: &AppHandle, name: String) -> Result<AccessResponse, String> {
+pub fn request_access(app_data_dir: &Path, name: String) -> Result<AccessResponse, String> {
     let name = name.trim();
     if name.is_empty() || name.encode_utf16().count() > 40 || name.chars().any(char::is_control) {
         return Err("Enter a name between 1 and 40 characters.".into());
@@ -312,7 +308,7 @@ pub fn request_access(app: &AppHandle, name: String) -> Result<AccessResponse, S
         .map_err(|error| format!("Could not contact the access server: {error}"))?;
     let status = response_status(response)?;
     if status.status == "approved" {
-        save_approved_token(app, &id, remote_status(&id)?)
+        save_approved_token(app_data_dir, &id, remote_status(&id)?)
     } else {
         Ok(AccessResponse {
             status: status.status,
@@ -321,17 +317,17 @@ pub fn request_access(app: &AppHandle, name: String) -> Result<AccessResponse, S
     }
 }
 
-pub fn require_access(app: &AppHandle) -> Result<(), String> {
+pub fn require_access(app_data_dir: &Path) -> Result<(), String> {
     let id = machine_id()?;
-    if read_valid_token(app, &id)?.is_some() {
+    if read_valid_token(app_data_dir, &id)?.is_some() {
         Ok(())
     } else {
         Err("This device is not approved to use HTR Launcher.".into())
     }
 }
 
-pub fn require_launch_access(app: &AppHandle) -> Result<(), String> {
-    let response = check_access(app)?;
+pub fn require_launch_access(app_data_dir: &Path) -> Result<(), String> {
+    let response = check_access(app_data_dir)?;
     if response.authorized {
         Ok(())
     } else {

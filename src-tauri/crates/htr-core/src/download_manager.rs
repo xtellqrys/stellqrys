@@ -1,3 +1,4 @@
+use crate::events::EventEmitter;
 use reqwest::{blocking::Client, header, redirect::Policy, Url};
 use serde::Serialize;
 use std::{
@@ -12,7 +13,6 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter};
 
 const MAX_ACTIVE_DOWNLOADS: usize = 3;
 const MAX_REDIRECTS: usize = 5;
@@ -60,7 +60,7 @@ struct Control {
 }
 
 struct DownloadManager {
-    app: Mutex<Option<AppHandle>>,
+    emitter: Mutex<Option<Arc<dyn EventEmitter>>>,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     active: Mutex<usize>,
     available: Condvar,
@@ -83,7 +83,7 @@ impl Drop for DownloadPermit {
 impl DownloadManager {
     fn new() -> Self {
         Self {
-            app: Mutex::new(None),
+            emitter: Mutex::new(None),
             jobs: Mutex::new(HashMap::new()),
             active: Mutex::new(0),
             available: Condvar::new(),
@@ -98,12 +98,10 @@ impl DownloadManager {
                 return;
             }
         };
-        match self.app.lock() {
-            Ok(app) => {
-                if let Some(app) = app.as_ref() {
-                    if let Err(error) = app.emit("htr-download-progress", snapshot) {
-                        eprintln!("Could not emit download progress: {error}");
-                    }
+        match self.emitter.lock() {
+            Ok(emitter) => {
+                if let Some(emitter) = emitter.as_ref() {
+                    emitter.download_progress(snapshot);
                 }
             }
             Err(error) => eprintln!("Could not report download progress: {error}"),
@@ -143,10 +141,10 @@ fn manager() -> Arc<DownloadManager> {
     Arc::clone(MANAGER.get_or_init(|| Arc::new(DownloadManager::new())))
 }
 
-pub fn initialize(app: AppHandle) {
+pub fn initialize(emitter: Arc<dyn EventEmitter>) {
     let manager = manager();
-    match manager.app.lock() {
-        Ok(mut current) => *current = Some(app),
+    match manager.emitter.lock() {
+        Ok(mut current) => *current = Some(emitter),
         Err(error) => eprintln!("Could not initialize download event reporting: {error}"),
     };
 }

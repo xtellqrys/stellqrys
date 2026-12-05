@@ -80,6 +80,14 @@ export interface GameProfile {
     height: number;
   };
   playtimeSeconds?: number;
+  sessionCount?: number;
+  lastPlayedAt?: number;
+  playHistory?: Array<{
+    date: string;
+    seconds: number;
+    sessions: number;
+    hourlySessions?: number[];
+  }>;
   resourcePacks: string[];
   performancePack?: {
     enabled: boolean;
@@ -246,7 +254,7 @@ export interface DiagnosticData {
 }
 
 // [ADDED] Mods is a first-class navigation destination.
-export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
+export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'stats' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
 
 export interface OnboardingState {
   step: 'welcome' | 'account' | 'version' | 'texturePack' | 'music' | 'theme' | 'finish' | 'complete';
