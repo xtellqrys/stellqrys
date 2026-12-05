@@ -418,6 +418,15 @@ fn clause_accepts(clause: &str, version: &str) -> bool {
     if clause.is_empty() || clause == "*" {
         return true;
     }
+    if clause.ends_with(".x") || clause.ends_with(".*") {
+        let prefix = clause
+            .trim_end_matches(".x")
+            .trim_end_matches(".*")
+            .trim_end_matches('.');
+        return version.split(['-', '+']).next().is_some_and(|current| {
+            current == prefix || current.starts_with(&format!("{prefix}."))
+        });
+    }
     let Some((operator, required)) = strip_operator(clause) else {
         return false;
     };
@@ -713,6 +722,8 @@ mod tests {
             &serde_json::Value::String(">=0.16.0 <1.0.0".into()),
             "0.20.1",
         ));
+        assert!(clause_accepts("1.21.x", "1.21.11"));
+        assert!(!clause_accepts("1.20.x", "1.21.11"));
         assert!(!clause_accepts(">=0.21", "0.20.1"));
         assert!(!constraint_accepts(
             &serde_json::Value::String("<1.21.11".into()),
