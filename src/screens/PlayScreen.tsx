@@ -25,7 +25,6 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
-import { getPerformancePackSettings, performancePackSelections } from '../lib/performancePack';
 import {
   authenticateOffline,
   authenticateMicrosoft,
@@ -42,7 +41,6 @@ import {
   ensureJava21,
   getMinecraftReleaseArt,
   isMinecraftRunning,
-  installPerformancePack,
   showMessage,
   stopMinecraftGame,
 } from '../tauri-commands';
@@ -275,6 +273,31 @@ export function PlayScreen() {
     }
   };
 
+  const waitForLaunchOperation = async <T,>(
+    operation: Promise<T>,
+    timeoutMs: number,
+    timeoutMessage: string,
+  ): Promise<T> => {
+    let timeoutId: number | undefined;
+    let cancelCheckId: number | undefined;
+    const cancellation = new Promise<never>((_, reject) => {
+      cancelCheckId = window.setInterval(() => {
+        if (useAppStore.getState().launchCancelRequested) {
+          reject(new Error('Launch cancelled.'));
+        }
+      }, 200);
+    });
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = window.setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+    });
+    try {
+      return await Promise.race([operation, cancellation, timeout]);
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (cancelCheckId !== undefined) window.clearInterval(cancelCheckId);
+    }
+  };
+
   const getActiveGameDirectory = async (): Promise<string> => {
     if (!selectedVersionId) throw new Error('Select a Minecraft version first.');
     const baseDirectory = activeProfile?.gameDir || settings.game.gameDirectory
@@ -334,8 +357,16 @@ export function PlayScreen() {
       const gameDir = await getActiveGameDirectory();
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
+      setLaunchProgress({
+        stage: supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
+        progress: 8,
+      });
       const javaPath = supportedHtrVersion
-        ? await ensureJava21(settings.game.javaPath || undefined)
+        ? await waitForLaunchOperation(
+            ensureJava21(settings.game.javaPath || undefined),
+            90_000,
+            'Java 21 preparation timed out. Check your internet connection and retry.',
+          )
         : settings.game.javaPath || (await detectJava())[0] || '';
       throwIfLaunchCancelled();
       if (!javaPath && !supportedHtrVersion) {
@@ -351,37 +382,6 @@ export function PlayScreen() {
       ];
       const memory = activeProfile?.memory || settings.game.defaultMemory;
 
-      const performancePack = getPerformancePackSettings(activeProfile);
-      if (performancePack.enabled) {
-        setLaunchProgress({ stage: 'Checking Performance Pack compatibility…', progress: 12 });
-        const supported = getSupportedHtrVersion(selectedVersionId);
-        if (supported) {
-          void installPerformancePack(
-            gameDir,
-            supported.minecraftVersion,
-            supported.loaderVersion,
-            performancePackSelections(performancePack),
-          ).then((results) => {
-            const unavailable = results.filter((result) =>
-              result.status === 'skipped' || result.status === 'failed'
-            );
-            addLog({
-              level: unavailable.length > 0 ? 'warn' : 'info',
-              message: `Performance Pack checked: ${results.filter((result) =>
-                result.status === 'installed' || result.status === 'cached'
-              ).length} mod(s) ready`,
-              context: { results },
-            });
-          }).catch((error) => {
-            addLog({
-              level: 'warn',
-              message: 'Performance Pack could not be refreshed; launch continues',
-              context: { error: error instanceof Error ? error.message : String(error) },
-            });
-          });
-        }
-      }
-
       throwIfLaunchCancelled();
       const htrTheme = createHtrThemeConfig(
         settings.theme,
@@ -390,23 +390,28 @@ export function PlayScreen() {
         settings.solidMode,
         settings.reduceMotion,
       );
-      const result = await launchGame({
-        account: accountForLaunch,
-        versionId: selectedVersionId,
-        gameDir,
-        profileName: activeProfile?.name || 'Default',
-        javaPath,
-        jvmArgs,
-        memory,
-        resolution: activeProfile?.resolution,
-        resourcePacks: enabledPacks.map(p => p.path),
-        htrTheme,
-        applyLauncherTheme: settings.game.applyLauncherTheme,
-        modMenu: activeProfile?.modMenu === true,
-        offlineSkinVariant: accountForLaunch.type === 'offline' && accountForLaunch.localSkin
-          ? accountForLaunch.localSkin.variant
-          : undefined,
-      });
+      setLaunchProgress({ stage: 'Preparing launch...', progress: 12 });
+      const result = await waitForLaunchOperation(
+        launchGame({
+          account: accountForLaunch,
+          versionId: selectedVersionId,
+          gameDir,
+          profileName: activeProfile?.name || 'Default',
+          javaPath,
+          jvmArgs,
+          memory,
+          resolution: activeProfile?.resolution,
+          resourcePacks: enabledPacks.map(p => p.path),
+          htrTheme,
+          applyLauncherTheme: settings.game.applyLauncherTheme,
+          modMenu: activeProfile?.modMenu === true,
+          offlineSkinVariant: accountForLaunch.type === 'offline' && accountForLaunch.localSkin
+            ? accountForLaunch.localSkin.variant
+            : undefined,
+        }),
+        300_000,
+        'Minecraft preparation timed out. Cancel and retry, or check your network and Java configuration.',
+      );
 
       if (result.success) {
         clearLaunchCancelRequest();
