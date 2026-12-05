@@ -64,7 +64,7 @@ public final class ModuleOptionsScreen extends Screen {
     private int hudScaleTrackLeft;
     private int hudScaleTrackRight;
     private Button hudVisibilityButton;
-    private HtrIconButton moveHudButton;
+    private Button designerButton;
     private HtrIconButton resetAllButton;
     private Button backButton;
     private EditBox searchBox;
@@ -143,15 +143,23 @@ public final class ModuleOptionsScreen extends Screen {
                 IconTexture.Icon.RESET, button -> resetModuleOptions());
         resetAllButton.setTooltip(Tooltip.create(UiTheme.text("Reset this module's options")));
         addRenderableWidget(resetAllButton);
-        int moveX = resetX - (hudModule ? 20 : 0);
+        int designerWidth = hudModule ? 70 : 0;
+        int moveX = resetX - designerWidth - HtrMenuSpacing.XS;
         if (hudModule) {
-            moveHudButton = new HtrIconButton(
-                    moveX, 41, 16, UiTheme.text("Edit HUD layout"),
-                    IconTexture.Icon.MOVE, button -> MinecraftScreenAdapter.setScreen(
+            int settingsWidth = 62;
+            int settingsX = moveX - settingsWidth - HtrMenuSpacing.XS;
+            ModuleMenuScreen.MenuChipButton settingsButton = new ModuleMenuScreen.MenuChipButton(
+                    settingsX, 41, settingsWidth, 18, UiTheme.text("SETTINGS"),
+                    button -> {}, () -> true, null);
+            designerButton = Button.builder(UiTheme.text("DESIGNER"), button -> MinecraftScreenAdapter.setScreen(
                             Minecraft.getInstance(), new HudEditorScreen(
-                                    this, TansClient.modules(), TansClient.preferences(), save, TansClient.hudProfiles())));
-            moveHudButton.setTooltip(Tooltip.create(UiTheme.text("Move this HUD element")));
-            addRenderableWidget(moveHudButton);
+                                    this, TansClient.modules(), TansClient.preferences(), save,
+                                    TansClient.hudProfiles())))
+                    .bounds(moveX, 41, designerWidth, 18)
+                    .tooltip(Tooltip.create(UiTheme.text("Open the HUD designer for this element.")))
+                    .build();
+            addRenderableWidget(settingsButton);
+            addRenderableWidget(designerButton);
             hudVisibilityButton = Button.builder(UiTheme.text(module.isEnabled() ? "ON" : "OFF"), button -> {
                         try {
                             module.setEnabled(!module.isEnabled());
@@ -170,7 +178,9 @@ public final class ModuleOptionsScreen extends Screen {
             hudScaleTrackRight = panelLeft + panelWidth - 48;
         }
         int searchWidth = Math.min(104, Math.max(78, panelWidth / 3));
-        int searchRight = (hudModule ? moveX : resetX) - HtrMenuSpacing.XS;
+        int searchRight = (hudModule
+                ? moveX - 62 - HtrMenuSpacing.XS
+                : resetX) - HtrMenuSpacing.XS;
         searchTop = 42;
         searchBox = new EditBox(this.font, searchRight - searchWidth + 14, searchTop,
                 searchWidth - 14, 16, UiTheme.text("Search settings"));
@@ -734,12 +744,13 @@ public final class ModuleOptionsScreen extends Screen {
     private void updateSectionLabel(OptionSection section) {
         SectionWidgets controls = sectionControls.get(section);
         if (controls != null) {
-            controls.header().setMessage(UiTheme.text(section.title().toUpperCase(Locale.ROOT)));
+            controls.header().setMessage(UiTheme.text(
+                    ClientMenuPhase3.compactSectionLabel(section.title())));
         }
     }
 
     private static Component sectionLabel(OptionSection section) {
-        return UiTheme.text(section.title().toUpperCase(Locale.ROOT));
+        return UiTheme.text(ClientMenuPhase3.compactSectionLabel(section.title()));
     }
 
     private void updateHudVisibilityLabel() {
