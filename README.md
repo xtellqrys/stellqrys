@@ -26,6 +26,7 @@ window handling, and presentation.
 - Save server bookmarks and join a selected server when launching.
 - Use the bundled HTR Client for Minecraft 1.21.11 with Fabric.
 - Customize themes and launcher appearance.
+- HTR Client Jar-in-Jar includes the verified 1.21.11 performance mods.
 - View news, skin previews, and live launch logs.
 
 ## Configuration and secrets

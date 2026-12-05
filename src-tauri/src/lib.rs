@@ -885,6 +885,24 @@ async fn install_local_mods(
 }
 
 #[tauri::command]
+async fn list_bundled_duplicate_files(
+    game_dir: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, String> {
+    require_access(&app)?;
+    run_blocking(move || performance_pack::list_bundled_duplicate_files(&game_dir)).await?
+}
+
+#[tauri::command]
+async fn remove_bundled_duplicate_files(
+    game_dir: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, String> {
+    require_access(&app)?;
+    run_blocking(move || performance_pack::remove_bundled_duplicate_files(&game_dir)).await?
+}
+
+#[tauri::command]
 async fn install_performance_pack(
     launch_id: Option<String>,
     game_dir: String,
@@ -1166,6 +1184,8 @@ pub fn run() {
             set_resource_pack_enabled,
             install_mod_from_url,
             install_local_mods,
+            list_bundled_duplicate_files,
+            remove_bundled_duplicate_files,
             install_performance_pack,
             list_installed_mods,
             open_mods_folder,

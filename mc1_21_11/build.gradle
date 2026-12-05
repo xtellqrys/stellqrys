@@ -2,6 +2,12 @@ plugins {
     id "net.fabricmc.fabric-loom-remap" version "1.17.21"
 }
 
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+def bundledModsFile = file("../gradle/bundled-mods.json")
+def bundledMods = new JsonSlurper().parse(bundledModsFile).mods
+
 version = "${project.mod_version}+mc${project.minecraft_1_21_11}"
 group = project.maven_group
 
@@ -86,6 +92,57 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.register("downloadBundledMods") {
+    inputs.file(bundledModsFile)
+    outputs.files(bundledMods.collect { mod ->
+        layout.buildDirectory.file("bundled-mods/${mod.filename}")
+    })
+    doLast {
+        def outputDirectory = layout.buildDirectory.dir("bundled-mods").get().asFile
+        outputDirectory.mkdirs()
+        bundledMods.each { mod ->
+            def outputFile = new File(outputDirectory, mod.filename as String)
+            if (!outputFile.isFile()) {
+                new URI(mod.url as String).toURL().withInputStream { input ->
+                    outputFile.withOutputStream { output -> output << input }
+                }
+            }
+        }
+    }
+}
+
+tasks.register("verifyBundledModHashes") {
+    inputs.file(bundledModsFile)
+    dependsOn("downloadBundledMods")
+    doLast {
+        bundledMods.each { mod ->
+            def artifact = layout.buildDirectory.file("bundled-mods/${mod.filename}").get().asFile
+            if (!artifact.isFile()) {
+                throw new GradleException("Could not download bundled mod ${mod.name}")
+            }
+            def digest = MessageDigest.getInstance("SHA-512")
+            def actual = artifact.withInputStream { stream ->
+                def buffer = new byte[8192]
+                def result
+                while ((result = stream.read(buffer)) != -1) {
+                    digest.update(buffer, 0, result)
+                }
+                digest.digest().encodeHex().toString()
+            }
+            if (!actual.equalsIgnoreCase(mod.sha512 as String)) {
+                throw new GradleException(
+                        "SHA-512 mismatch for ${mod.name}: expected ${mod.sha512}, got ${actual}"
+                )
+            }
+            logger.lifecycle("Verified bundled mod ${mod.name}: ${artifact.name}")
+        }
+    }
+}
+
+tasks.named("jar") {
+    dependsOn("verifyBundledModHashes")
+}
+
 tasks.withType(JavaCompile).configureEach {
     dependsOn("syncOverlaySources")
 }
@@ -109,6 +166,11 @@ processResources {
 
 jar {
     from(project(":common").sourceSets.main.output)
+    dependsOn("verifyBundledModHashes")
+    from(layout.buildDirectory.dir("bundled-mods")) {
+        into("META-INF/jars")
+        include "*.jar"
+    }
 }
 
 java {

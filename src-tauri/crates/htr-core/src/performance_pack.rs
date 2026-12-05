@@ -11,6 +11,28 @@ use std::{
 };
 use zip::ZipArchive;
 
+const BUNDLED_MODS_JSON: &str = include_str!("../../../../gradle/bundled-mods.json");
+
+#[derive(Deserialize)]
+struct BundledModsManifest {
+    mods: Vec<BundledModPin>,
+}
+
+#[derive(Deserialize)]
+struct BundledModPin {
+    key: String,
+}
+
+pub fn bundled_mod_keys() -> Result<Vec<String>, String> {
+    let manifest: BundledModsManifest = serde_json::from_str(BUNDLED_MODS_JSON)
+        .map_err(|error| format!("Invalid bundled mod manifest: {error}"))?;
+    Ok(manifest
+        .mods
+        .into_iter()
+        .map(|mod_pin| mod_pin.key)
+        .collect())
+}
+
 const API_ROOT: &str = "https://api.modrinth.com";
 const MAX_CACHE_FILES: usize = 32;
 const MAX_CACHE_BYTES: u64 = 128 * 1024 * 1024;
@@ -24,7 +46,6 @@ pub struct PackMod {
     pub description: &'static str,
     pub project_id: &'static str,
     pub default_on: bool,
-    pub presets: &'static [&'static str],
     pub conflicts: &'static [&'static str],
     pub gpu: Option<&'static str>,
 }
@@ -37,8 +58,7 @@ pub const PACK_MODS: &[PackMod] = &[
         category: "Rendering",
         description: "Rendering engine and frame pacing",
         project_id: "AANobbMI",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
+        default_on: false,
         conflicts: &[],
         gpu: None,
     },
@@ -50,7 +70,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Shader support alongside Sodium",
         project_id: "YL57xq9U",
         default_on: true,
-        presets: &["recommended", "max-fps", "minimal"],
         conflicts: &[],
         gpu: None,
     },
@@ -62,55 +81,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Skips rendering of hidden entities",
         project_id: "NNAgCjsB",
         default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "ferrite-core",
-        name: "FerriteCore",
-        slug: "ferritecore",
-        category: "Memory and loading",
-        description: "Reduces Minecraft memory use",
-        project_id: "uXXizFIs",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "lithium",
-        name: "Lithium",
-        slug: "lithium",
-        category: "World and chunks",
-        description: "Optimizes game systems and ticking",
-        project_id: "gvQqBUqZ",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "immediately-fast",
-        name: "ImmediatelyFast",
-        slug: "immediatelyfast",
-        category: "Rendering",
-        description: "Optimizes immediate-mode rendering",
-        project_id: "5ZwdcRci",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "cloth-config",
-        name: "Cloth Config API",
-        slug: "cloth-config",
-        category: "Memory and loading",
-        description: "Configuration support used by some mods",
-        project_id: "9s6osm5g",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram", "minimal"],
         conflicts: &[],
         gpu: None,
     },
@@ -122,7 +92,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Adds extra Sodium rendering and display options",
         project_id: "PtjYWJkn",
         default_on: true,
-        presets: &["recommended", "max-fps"],
         conflicts: &[],
         gpu: None,
     },
@@ -134,7 +103,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Alternative Sodium options menu",
         project_id: "Bh37bMuy",
         default_on: true,
-        presets: &["recommended", "max-fps"],
         conflicts: &[],
         gpu: None,
     },
@@ -146,7 +114,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Improves culling for blocks and entities",
         project_id: "51shyZVL",
         default_on: true,
-        presets: &["recommended", "max-fps"],
         conflicts: &[],
         gpu: None,
     },
@@ -158,7 +125,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Unofficial 1.21.11 port that reduces block-entity rendering cost",
         project_id: "vpenrdOI",
         default_on: false,
-        presets: &[],
         conflicts: &[],
         gpu: None,
     },
@@ -170,7 +136,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Culls and optimizes particle rendering and spawning",
         project_id: "RSeLon5O",
         default_on: true,
-        presets: &["recommended", "max-fps"],
         conflicts: &[],
         gpu: None,
     },
@@ -182,91 +147,6 @@ pub const PACK_MODS: &[PackMod] = &[
         description: "Reduces resource use while Minecraft is idle or unfocused",
         project_id: "LQ3K71Q1",
         default_on: true,
-        presets: &["recommended", "max-fps", "low-ram"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "exordium",
-        name: "Exordium",
-        slug: "exordium",
-        category: "Rendering",
-        description: "Caches GUI rendering at a lower frame rate",
-        project_id: "DynYZEae",
-        default_on: false,
-        presets: &[],
-        conflicts: &["htr-client"],
-        gpu: None,
-    },
-    PackMod {
-        key: "badoptimizations",
-        name: "BadOptimizations",
-        slug: "badoptimizations",
-        category: "Memory and loading",
-        description: "Optimizes non-rendering Minecraft behavior",
-        project_id: "g96Z4WVZ",
-        default_on: false,
-        presets: &["max-fps"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "language-reload",
-        name: "Language Reload",
-        slug: "language-reload",
-        category: "Memory and loading",
-        description: "Reduces language switching and load time",
-        project_id: "uLbm7CG6",
-        default_on: true,
-        presets: &["recommended", "max-fps", "low-ram"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "fastquit",
-        name: "FastQuit",
-        slug: "fastquit",
-        category: "Memory and loading",
-        description: "Returns to the title screen while worlds save in the background",
-        project_id: "x1hIzbuY",
-        default_on: true,
-        presets: &["recommended", "max-fps"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "fast-ip-ping",
-        name: "Fast IP Ping",
-        slug: "fast-ip-ping",
-        category: "Network",
-        description: "Skips reversed DNS lookup for literal IP server addresses",
-        project_id: "9mtu0sUO",
-        default_on: true,
-        presets: &["recommended", "max-fps"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "krypton",
-        name: "Krypton",
-        slug: "krypton",
-        category: "Network",
-        description: "Optimizes the Minecraft networking stack",
-        project_id: "fQEb0iXm",
-        default_on: false,
-        presets: &["max-fps"],
-        conflicts: &[],
-        gpu: None,
-    },
-    PackMod {
-        key: "cull-leaves",
-        name: "Cull Leaves",
-        slug: "cull-leaves",
-        category: "Rendering",
-        description: "Adds culling to leaf blocks",
-        project_id: "GNxdLCoP",
-        default_on: false,
-        presets: &["max-fps"],
         conflicts: &[],
         gpu: None,
     },
@@ -1108,6 +988,56 @@ fn remove_managed_mod(game: &Path, key: &str, manifest: &mut ManagedManifest) {
     );
 }
 
+pub fn list_bundled_duplicate_files(game_dir: &str) -> Result<Vec<String>, String> {
+    let game = Path::new(game_dir);
+    let manifest_path = game.join(".tanlauncher-performance-pack.json");
+    let manifest = read_manifest(&manifest_path);
+    let bundled = bundled_mod_keys()?;
+    let mut duplicates = Vec::new();
+    for key in bundled {
+        if let Some(entry) = manifest.mods.get(&key) {
+            for folder in ["mods", "disabled_mods"] {
+                let path = game.join(folder).join(&entry.file_name);
+                if fs::read(&path)
+                    .is_ok_and(|bytes| valid_hashes(&bytes, None, Some(&entry.sha512)).is_ok())
+                {
+                    duplicates.push(entry.file_name.clone());
+                }
+            }
+        }
+    }
+    duplicates.sort();
+    duplicates.dedup();
+    Ok(duplicates)
+}
+
+pub fn remove_bundled_duplicate_files(game_dir: &str) -> Result<Vec<String>, String> {
+    let game = Path::new(game_dir);
+    let manifest_path = game.join(".tanlauncher-performance-pack.json");
+    let mut manifest = read_manifest(&manifest_path);
+    let bundled = bundled_mod_keys()?;
+    let mut removed = Vec::new();
+    for key in bundled {
+        if let Some(entry) = manifest.mods.remove(&key) {
+            for folder in ["mods", "disabled_mods"] {
+                let path = game.join(folder).join(&entry.file_name);
+                if fs::read(&path)
+                    .is_ok_and(|bytes| valid_hashes(&bytes, None, Some(&entry.sha512)).is_ok())
+                {
+                    fs::remove_file(&path).map_err(|error| {
+                        format!("Could not remove duplicate bundled mod: {error}")
+                    })?;
+                    removed.push(entry.file_name.clone());
+                }
+            }
+        }
+    }
+    removed.sort();
+    removed.dedup();
+    write_manifest(&manifest_path, &manifest)?;
+    Ok(removed)
+}
+
 fn remove_file_if_hash_matches(path: &Path, expected_sha512: &str) {
     let Ok(bytes) = fs::read(path) else {
         return;
@@ -1204,12 +1134,13 @@ fn percent_encode_json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        clause_accepts, constraint_accepts, find_conflict, monotonic_progress, parse_retry_after,
-        percent_encode_json_string, prune_cache, remove_managed_mod,
-        required_dependency_project_ids, retry_three, safe_mod_filename, select_version,
-        validate_fabric_jar, ManagedManifest, ManagedMod, PerformancePackSelection,
-        ProjectDependency, ProjectFile, ProjectVersion, PACK_MODS,
+        bundled_mod_keys, clause_accepts, constraint_accepts, list_bundled_duplicate_files,
+        monotonic_progress, parse_retry_after, percent_encode_json_string, prune_cache,
+        remove_managed_mod, required_dependency_project_ids, retry_three, safe_mod_filename,
+        select_version, validate_fabric_jar, ManagedManifest, ManagedMod, ProjectDependency,
+        ProjectFile, ProjectVersion, PACK_MODS,
     };
+    use sha2::Digest;
     use std::{fs, io::Write, time::SystemTime};
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
@@ -1308,8 +1239,12 @@ mod tests {
     }
 
     #[test]
-    fn manifest_is_valid_and_has_required_mod_count() {
-        assert!(PACK_MODS.len() >= 20);
+    fn manifest_matches_optional_extra_flags_and_bundled_manifest() {
+        let bundled = bundled_mod_keys().expect("parse bundled manifest");
+        assert_eq!(bundled.len(), 9);
+        assert!(bundled.iter().all(|key| !PACK_MODS
+            .iter()
+            .any(|mod_definition| mod_definition.key == key)));
         let mut keys = std::collections::HashSet::new();
         let mut slugs = std::collections::HashSet::new();
         for mod_definition in PACK_MODS {
@@ -1321,31 +1256,69 @@ mod tests {
     }
 
     #[test]
-    fn exordium_is_blocked_with_the_htr_hud() {
-        let selections = vec![PerformancePackSelection {
-            key: "exordium".into(),
-            enabled: true,
-        }];
-        assert!(
-            find_conflict(&selections).is_some_and(|message| message.contains("HTR Client HUD"))
-        );
+    fn exordium_is_not_in_the_optional_extra_resolver() {
+        assert!(!PACK_MODS
+            .iter()
+            .any(|mod_definition| mod_definition.key == "exordium"));
     }
 
     #[test]
-    fn safe_mode_selection_is_original_seven_only() {
-        let safe = [
-            "sodium",
-            "iris",
-            "entity-culling",
-            "ferrite-core",
-            "lithium",
-            "immediately-fast",
-            "cloth-config",
-        ];
-        assert_eq!(safe.len(), 7);
-        assert!(safe.iter().all(|key| PACK_MODS
+    fn bundled_pin_hashes_are_valid_hex_sha512_values() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../gradle/bundled-mods.json"))
+                .expect("parse bundled manifest");
+        let mods = manifest["mods"].as_array().expect("mods array");
+        assert_eq!(mods.len(), 9);
+        for mod_entry in mods {
+            let sha512 = mod_entry["sha512"].as_str().expect("sha512");
+            assert_eq!(sha512.len(), 128);
+            assert!(sha512
+                .chars()
+                .all(|character| character.is_ascii_hexdigit()));
+        }
+    }
+
+    #[test]
+    fn bundled_duplicate_detection_requires_the_tracked_hash() {
+        let root = std::env::current_dir().expect("cwd").join(format!(
+            "bundled-duplicate-test-{}",
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(root.join("mods")).expect("create mods");
+        let bytes = b"tracked bundled mod";
+        fs::write(root.join("mods/ferritecore.jar"), bytes).expect("write tracked mod");
+        let mut hasher = <sha2::Sha512 as sha2::Digest>::new();
+        sha2::Digest::update(&mut hasher, bytes);
+        let sha512 = hasher
+            .finalize()
             .iter()
-            .any(|mod_definition| mod_definition.key == *key)));
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let manifest = serde_json::json!({
+            "mods": {
+                "ferrite-core": {
+                    "file_name": "ferritecore.jar",
+                    "sha512": sha512
+                }
+            }
+        });
+        fs::write(
+            root.join(".tanlauncher-performance-pack.json"),
+            serde_json::to_vec(&manifest).expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let duplicates =
+            list_bundled_duplicate_files(root.to_string_lossy().as_ref()).expect("list duplicates");
+        assert_eq!(duplicates, vec!["ferritecore.jar".to_string()]);
+
+        fs::write(root.join("mods/ferritecore.jar"), b"wrong hash").expect("change file");
+        let duplicates =
+            list_bundled_duplicate_files(root.to_string_lossy().as_ref()).expect("list duplicates");
+        assert!(duplicates.is_empty());
+        fs::remove_dir_all(root).expect("clean duplicate test");
     }
 
     #[test]

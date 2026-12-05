@@ -266,6 +266,14 @@ export interface PerformancePackResult {
   message?: string;
 }
 
+export async function listBundledDuplicateFiles(gameDir: string): Promise<string[]> {
+  return invokeNative('list_bundled_duplicate_files', { gameDir });
+}
+
+export async function removeBundledDuplicateFiles(gameDir: string): Promise<string[]> {
+  return invokeNative('remove_bundled_duplicate_files', { gameDir });
+}
+
 export async function installPerformancePack(
   gameDir: string,
   minecraftVersion: string,

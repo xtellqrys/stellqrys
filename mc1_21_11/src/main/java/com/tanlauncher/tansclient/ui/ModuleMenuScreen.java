@@ -170,6 +170,14 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "Package: com.tanlauncher.tansclient  -  Version: " + ownModVersion(), 138);
         drawTabParagraph(graphics, "UI: native HTR client screens and bundled assets.", 174);
+        drawTabParagraph(graphics,
+                "Bundled optimization mod credits:", 210);
+        drawTabParagraph(graphics,
+                "FerriteCore (MIT), Lithium (LGPL-3.0), ImmediatelyFast (LGPL-3.0-or-later), Cloth Config (LGPL-3.0)", 240);
+        drawTabParagraph(graphics,
+                "BadOptimizations (ISC), Language Reload (MIT), FastQuit (MIT), Fast IP Ping (LGPL-3.0), Krypton (LGPL-3.0)", 270);
+        drawTabParagraph(graphics,
+                "License notices and project links are in THIRD_PARTY_LICENSES.md.", 300);
     }
 
     private static String ownModVersion() {

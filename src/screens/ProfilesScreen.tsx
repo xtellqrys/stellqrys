@@ -10,7 +10,15 @@ import { TexturesScreen } from './TexturesScreen';
 import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { openLatestLog, openGameFolder, getLatestCrashReport, getMinecraftDirectory, showMessage } from '../tauri-commands';
+import {
+  openLatestLog,
+  openGameFolder,
+  getLatestCrashReport,
+  getMinecraftDirectory,
+  listBundledDuplicateFiles,
+  removeBundledDuplicateFiles,
+  showMessage,
+} from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
@@ -19,10 +27,8 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import {
-  getPerformancePackSettings,
-  PERFORMANCE_PACK_MODS,
-  setPerformancePackPreset,
-  getPerformancePackConflicts,
+  getExtraPerformanceModSettings,
+  EXTRA_PERFORMANCE_MODS,
 } from '../lib/performancePack';
 
 type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
@@ -60,12 +66,29 @@ export function ProfilesScreen() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
+  const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
   const resolveProfileGameDirectory = async (profile: GameProfile): Promise<string> => {
     const baseDirectory = profile.gameDir.trim()
       || settings.game.gameDirectory
       || await getMinecraftDirectory();
     return getVersionedGameDirectory(baseDirectory, getMinecraftVersion(profile.versionId));
   };
+
+  useEffect(() => {
+    let active = true;
+    if (!detailProfile) return;
+    void resolveProfileGameDirectory(detailProfile)
+      .then((directory) => listBundledDuplicateFiles(directory))
+      .then((duplicates) => {
+        if (active) setBundledDuplicates(duplicates);
+      })
+      .catch(() => {
+        if (active) setBundledDuplicates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, settings.game.gameDirectory]);
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -80,7 +103,7 @@ export function ProfilesScreen() {
     resolutionWidth: 0,
     resolutionHeight: 0,
     resourcePacks: [] as string[],
-    performancePack: getPerformancePackSettings(),
+    performancePack: getExtraPerformanceModSettings(),
     modMenu: false,
   });
 
@@ -136,7 +159,7 @@ export function ProfilesScreen() {
       resolutionWidth: profile.resolution?.width || 0,
       resolutionHeight: profile.resolution?.height || 0,
       resourcePacks: profile.resourcePacks,
-      performancePack: getPerformancePackSettings(profile),
+      performancePack: getExtraPerformanceModSettings(profile),
       modMenu: profile.modMenu === true,
     });
     setShowCreateModal(true);
@@ -152,7 +175,7 @@ export function ProfilesScreen() {
       memory: profile.memory,
       resolution: profile.resolution ? { ...profile.resolution } : undefined,
       resourcePacks: profile.resourcePacks,
-      performancePack: getPerformancePackSettings(profile),
+      performancePack: getExtraPerformanceModSettings(profile),
       modMenu: profile.modMenu === true,
       isDefault: false,
     });
@@ -170,7 +193,7 @@ export function ProfilesScreen() {
       resolutionWidth: 0,
       resolutionHeight: 0,
       resourcePacks: [],
-      performancePack: getPerformancePackSettings(),
+      performancePack: getExtraPerformanceModSettings(),
       modMenu: false,
     });
   };
@@ -372,9 +395,40 @@ export function ProfilesScreen() {
             </div>
           )}
           {detailTab === 'settings' && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>Edit profile</button>
-              <button type="button" className="btn-secondary" onClick={() => handleDuplicate(detailProfile)}>Duplicate</button>
+            <div className="mt-4 space-y-3">
+              {bundledDuplicates.length > 0 && (
+                <div className="rounded-md border border-warning/40 bg-warning/10 p-3">
+                  <p className="text-small font-medium">Standalone copies of bundled performance mods were found</p>
+                  <p className="mt-1 text-caption text-text-muted">
+                    {bundledDuplicates.join(', ')}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-secondary mt-3"
+                    onClick={async () => {
+                      if (!window.confirm(`Remove only the tracked duplicate Performance Pack files?\n\n${bundledDuplicates.join('\n')}`)) return;
+                      try {
+                        const directory = await resolveProfileGameDirectory(detailProfile);
+                        const removed = await removeBundledDuplicateFiles(directory);
+                        setBundledDuplicates([]);
+                        await showMessage({
+                          title: 'Duplicate Copies Removed',
+                          message: removed.length > 0 ? `Removed ${removed.length} tracked duplicate file(s).` : 'No tracked duplicate files remained.',
+                          kind: 'info',
+                        });
+                      } catch (error) {
+                        await showMessage({ title: 'Could Not Remove Duplicates', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+                      }
+                    }}
+                  >
+                    Remove tracked duplicates
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>Edit profile</button>
+                <button type="button" className="btn-secondary" onClick={() => handleDuplicate(detailProfile)}>Duplicate</button>
+              </div>
             </div>
           )}
         </section>
@@ -467,12 +521,12 @@ export function ProfilesScreen() {
                 />
               </div>
 
-              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-performance-pack-heading">
+              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-extra-mods-heading">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 id="profile-performance-pack-heading" className="font-medium">Automatic Performance Pack</h3>
+                    <h3 id="profile-extra-mods-heading" className="font-medium">Extra mods</h3>
                     <p className="mt-1 text-caption text-text-muted">
-                      Resolve and verify compatible Fabric mods from Modrinth before this profile launches.
+                      Optional standalone performance mods. Bundled HTR Client optimizations do not need toggles or presets.
                     </p>
                   </div>
                   <label className="flex shrink-0 items-center gap-2 text-caption">
@@ -481,123 +535,30 @@ export function ProfilesScreen() {
                       checked={formData.performancePack.enabled}
                       onChange={(event) => setFormData({
                         ...formData,
-                        performancePack: {
-                          ...formData.performancePack,
-                          enabled: event.target.checked,
-                        },
+                        performancePack: { ...formData.performancePack, enabled: event.target.checked },
                       })}
                     />
-                    Enable
+                    Enable extras
                   </label>
                 </div>
-                {formData.performancePack.needsPrompt && (
-                  <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-caption">
-                    New performance mods are available. Accept the Recommended preset or dismiss this prompt; existing mod choices will not change automatically.
-                    <div className="mt-2 flex gap-2">
-                      <button type="button" className="btn-secondary" onClick={() => setFormData({
-                        ...formData,
-                        performancePack: {
-                          ...formData.performancePack,
-                          preset: 'recommended',
-                          needsPrompt: false,
-                          mods: setPerformancePackPreset('recommended'),
-                        },
-                      })}>Accept Recommended</button>
-                      <button type="button" className="btn-secondary" onClick={() => setFormData({
-                        ...formData,
-                        performancePack: {
-                          ...formData.performancePack,
-                          promptDismissed: true,
-                          needsPrompt: false,
-                        },
-                      })}>Dismiss</button>
-                    </div>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    className="input"
-                    aria-label="Performance Pack preset"
-                    value={formData.performancePack.preset || 'custom'}
-                    onChange={(event) => {
-                      const preset = event.target.value;
-                      if (preset === 'custom') {
-                        setFormData({ ...formData, performancePack: { ...formData.performancePack, preset: 'custom' } });
-                      } else {
-                        setFormData({
-                          ...formData,
-                          performancePack: {
-                            ...formData.performancePack,
-                            preset: preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal',
-                            mods: setPerformancePackPreset(preset as 'recommended' | 'max-fps' | 'low-ram' | 'minimal'),
-                          },
-                        });
-                      }
-                    }}
-                  >
-                    <option value="recommended">Recommended</option>
-                    <option value="max-fps">Max FPS</option>
-                    <option value="low-ram">Low RAM</option>
-                    <option value="minimal">Minimal</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setFormData({
-                      ...formData,
-                      performancePack: {
-                        ...formData.performancePack,
-                        preset: 'minimal',
-                        mods: setPerformancePackPreset('minimal'),
-                      },
-                    })}
-                  >
-                    Safe mode
-                  </button>
-                </div>
-                {getPerformancePackConflicts(formData.performancePack.mods).length > 0 && (
-                  <p className="text-caption text-warning">
-                    Conflicting Performance Pack choices are blocked until they are disabled.
-                  </p>
-                )}
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {PERFORMANCE_PACK_MODS.map((mod) => (
+                  {EXTRA_PERFORMANCE_MODS.map((mod) => (
                     <label key={mod.key} className="flex items-start gap-2 rounded-md bg-surface-elevated p-2 text-small">
                       <input
                         type="checkbox"
                         disabled={!formData.performancePack.enabled}
                         checked={formData.performancePack.mods[mod.key]}
-                        onChange={(event) => {
-                          if (event.target.checked && mod.conflicts.length > 0) {
-                            showMessage({
-                              title: 'Conflicting Performance Mod',
-                              message: `${mod.name} conflicts with the HTR Client HUD and was not enabled.`,
-                              kind: 'warning',
-                            });
-                            return;
-                          }
-                          setFormData({
-                            ...formData,
-                            performancePack: {
-                              ...formData.performancePack,
-                              mods: {
-                                ...formData.performancePack.mods,
-                                [mod.key]: event.target.checked,
-                              },
-                            },
-                          });
-                        }}
+                        onChange={(event) => setFormData({
+                          ...formData,
+                          performancePack: {
+                            ...formData.performancePack,
+                            mods: { ...formData.performancePack.mods, [mod.key]: event.target.checked },
+                          },
+                        })}
                       />
                       <span>
                         <span className="block font-medium">{mod.name}</span>
                         <span className="text-caption text-text-muted">{mod.description}</span>
-                        <span className="mt-1 flex flex-wrap gap-1 text-caption text-text-subtle">
-                          <span>{mod.category}</span>
-                          {mod.requiredDependency && <span>Required dependency</span>}
-                          {mod.risky && <span>Riskier / opt-in</span>}
-                          {mod.conflicts.length > 0 && <span>Conflicts with HTR Client HUD</span>}
-                        </span>
                       </span>
                     </label>
                   ))}
