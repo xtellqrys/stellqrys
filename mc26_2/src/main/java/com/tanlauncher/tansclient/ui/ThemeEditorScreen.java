@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
 public final class ThemeEditorScreen extends MenuScaledScreen {
     private static final Pattern HEX_COLOR = Pattern.compile("^#?([0-9a-fA-F]{6})$");
     private static final int SV_STEPS = 48;
+    private static final int PREVIEW_WIDTH = 320;
+    private static final int PREVIEW_HEIGHT = 100;
     private static final Identifier HUE_WHEEL = Identifier.fromNamespaceAndPath(
             "tansclient", "textures/gui/hue-wheel.png");
 
@@ -142,15 +144,16 @@ public final class ThemeEditorScreen extends MenuScaledScreen {
                     previewFromFields();
                 }));
         previewLeft = contentLeft + 12;
-        previewTop = 218;
+        previewTop = wheelTop + wheelSize + 16;
+        int actionY = this.height - UiButtonRenderer.BUTTON_HEIGHT - 20;
         addRenderableWidget(Button.builder(UiTheme.text("RESET"), button -> resetToPreset())
-                .bounds(contentLeft, this.height - 28, 72, UiButtonRenderer.BUTTON_HEIGHT)
+                .bounds(contentLeft, actionY, 72, UiButtonRenderer.BUTTON_HEIGHT)
                 .build());
         addRenderableWidget(Button.builder(UiTheme.text("Apply"), button -> persistPreview())
-                .bounds(contentLeft + contentWidth - 152, this.height - 28, 70, UiButtonRenderer.BUTTON_HEIGHT)
+                .bounds(contentLeft + contentWidth - 152, actionY, 70, UiButtonRenderer.BUTTON_HEIGHT)
                 .build());
         addRenderableWidget(Button.builder(UiTheme.text("Back"), button -> onClose())
-                .bounds(contentLeft + contentWidth - 70, this.height - 28, 70, UiButtonRenderer.BUTTON_HEIGHT)
+                .bounds(contentLeft + contentWidth - 70, actionY, 70, UiButtonRenderer.BUTTON_HEIGHT)
                 .build());
         rebuildSaturationColors();
     }
@@ -435,10 +438,10 @@ public final class ThemeEditorScreen extends MenuScaledScreen {
             }
             box.setFocused(false);
         }
-        if (event.button() == 0 && mouseX >= colorControlsLeft - 22 && mouseX < colorControlsLeft - 4) {
-            EditBox field = mouseY >= 111 && mouseY < 129 ? gradientStartField
-                    : mouseY >= 135 && mouseY < 153 ? accentField
-                    : mouseY >= 159 && mouseY < 177 ? gradientEndField : null;
+        if (event.button() == 0 && mouseX >= colorControlsLeft - 24 && mouseX < colorControlsLeft - 4) {
+            EditBox field = mouseY >= 111 && mouseY < 131 ? gradientStartField
+                    : mouseY >= 135 && mouseY < 155 ? accentField
+                    : mouseY >= 159 && mouseY < 179 ? gradientEndField : null;
             if (field != null) {
                 setFocused(field);
                 selectColorField(field);
@@ -522,18 +525,32 @@ public final class ThemeEditorScreen extends MenuScaledScreen {
         drawColorRow(graphics, "Gradient end", gradientEndField, 158);
         graphics.text(this.font, UiTheme.text("Corner radius"), colorLabelLeft, 196, UiTheme.TEXT_SECONDARY);
         graphics.text(this.font, UiTheme.text("Panel opacity"), colorLabelLeft, 220, UiTheme.TEXT_SECONDARY);
-        UiShape.rounded(graphics, previewLeft, previewTop, previewLeft + 172, previewTop + 34,
+        UiShape.rounded(graphics, previewLeft, previewTop,
+                previewLeft + PREVIEW_WIDTH, previewTop + PREVIEW_HEIGHT,
                 UiTheme.BORDER, UiTheme.RADIUS_SMALL);
         UiShape.rounded(graphics, previewLeft + 1, previewTop + 1,
-                previewLeft + 171, previewTop + 33,
+                previewLeft + PREVIEW_WIDTH - 1, previewTop + PREVIEW_HEIGHT - 1,
                 UiTheme.withAlpha(UiTheme.PANEL, panelOpacity * 255 / 100), UiTheme.RADIUS_SMALL);
-        graphics.text(this.font, UiTheme.text("LIVE PREVIEW"), previewLeft + 8, previewTop + 5, UiTheme.TEXT);
-        graphics.fillGradient(previewLeft + 4, previewTop + 20, previewLeft + 168, previewTop + 26,
+        graphics.text(this.font, UiTheme.text("LIVE PREVIEW"),
+                previewLeft + 12, previewTop + 8, UiTheme.TEXT);
+        graphics.fillGradient(previewLeft + 12, previewTop + 30,
+                previewLeft + PREVIEW_WIDTH - 12, previewTop + 36,
                 TansClient.currentTheme().gradientStartColor(), TansClient.currentTheme().gradientEndColor());
+        UiShape.rounded(graphics, previewLeft + 12, previewTop + 50,
+                previewLeft + 170, previewTop + 82, UiTheme.ACCENT, UiTheme.RADIUS_SMALL);
+        UiShape.rounded(graphics, previewLeft + 13, previewTop + 51,
+                previewLeft + 169, previewTop + 81, UiTheme.BUTTON_FILL, UiTheme.RADIUS_SMALL - 1);
+        graphics.centeredText(this.font, UiTheme.text("SAMPLE BUTTON"),
+                previewLeft + 91, previewTop + 61, UiTheme.TEXT);
+        graphics.text(this.font, UiTheme.text("HTR CLIENT PANEL"),
+                previewLeft + 186, previewTop + 52, UiTheme.TEXT);
+        graphics.text(this.font, UiTheme.text("Gradient and surface preview"),
+                previewLeft + 186, previewTop + 68, UiTheme.TEXT_SECONDARY);
         if (!status.isBlank()) {
             graphics.text(this.font, UiTheme.text(UiText.clamp(
                             this.font, status, this.width - colorLabelLeft - 12)),
-                    colorLabelLeft, this.height - 42,
+                    colorLabelLeft,
+                    this.height - UiButtonRenderer.BUTTON_HEIGHT - 20 - this.font.lineHeight - 8,
                     status.startsWith("Could not") ? UiTheme.DANGER : UiTheme.TEXT_SECONDARY);
         }
         super.extractRenderState(graphics, mappedMouseX(mouseX), mappedMouseY(mouseY), delta);
@@ -544,9 +561,13 @@ public final class ThemeEditorScreen extends MenuScaledScreen {
         graphics.text(this.font, UiTheme.text(label), colorLabelLeft, y + 7,
                 UiTheme.TEXT_SECONDARY);
         Integer color = parseColor(field.getValue());
-        UiShape.rounded(graphics, colorControlsLeft - 22, y + 1,
-                colorControlsLeft - 4, y + 19,
-                color == null ? UiTheme.CARD : color, UiTheme.RADIUS_SMALL);
+        int swatchLeft = colorControlsLeft - 24;
+        int swatchTop = y + 1;
+        UiShape.rounded(graphics, swatchLeft, swatchTop,
+                swatchLeft + 20, swatchTop + 20, UiTheme.ACCENT, UiTheme.RADIUS_SMALL);
+        UiShape.rounded(graphics, swatchLeft + 2, swatchTop + 2,
+                swatchLeft + 18, swatchTop + 18,
+                color == null ? UiTheme.CARD : color, Math.max(0, UiTheme.RADIUS_SMALL - 2));
     }
 
     @Override

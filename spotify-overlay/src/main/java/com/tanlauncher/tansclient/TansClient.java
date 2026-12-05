@@ -188,42 +188,49 @@ public final class TansClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(INPUT::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             MediaPlayerModule media = mediaPlayer();
-            boolean previousPressed = mediaPreviousKey.consumeClick();
-            boolean nextPressed = mediaNextKey.consumeClick();
-            boolean playPausePressed = mediaPlayPauseKey.consumeClick();
-            if (client.screen == null && media != null && media.isEnabled()) {
-                media.tick();
-                if (previousPressed) {
-                    media.previous();
-                }
-                if (nextPressed) {
-                    media.next();
-                }
-                if (playPausePressed) {
-                    media.playPause();
+            if (media != null && media.isEnabled()) {
+                boolean previousPressed = mediaPreviousKey.consumeClick();
+                boolean nextPressed = mediaNextKey.consumeClick();
+                boolean playPausePressed = mediaPlayPauseKey.consumeClick();
+                if (client.screen == null) {
+                    media.tick();
+                    if (previousPressed) {
+                        media.previous();
+                    }
+                    if (nextPressed) {
+                        media.next();
+                    }
+                    if (playPausePressed) {
+                        media.playPause();
+                    }
                 }
             }
             ZoomModule module = ZoomModule.instance();
-            if (module != null) {
+            if (module != null && module.isEnabled()) {
                 boolean noScreen = client.screen == null;
                 module.tick(noScreen && zoomKey.isDown(), noScreen && zoomKey.consumeClick());
             }
             FullbrightModule.enforceServerSafety();
             FullbrightModule fullbright = FullbrightModule.instance();
-            if (fullbright != null) {
+            if (fullbright != null && fullbright.isEnabled()) {
                 fullbright.tick();
             }
             PerformancePresetModule preset = PerformancePresetModule.instance();
-            if (preset != null) {
+            if (preset != null && preset.isEnabled()) {
                 preset.tick();
             }
             ScreenshotHelperModule screenshot = ScreenshotHelperModule.instance();
-            boolean screenshotPressed = screenshotKey.consumeClick();
-            if (client.screen == null && screenshot != null && screenshotPressed) {
-                screenshot.capture(client);
+            if (screenshot != null && screenshot.isEnabled()) {
+                boolean screenshotPressed = screenshotKey.consumeClick();
+                if (client.screen == null && screenshotPressed) {
+                    screenshot.capture(client);
+                }
             }
             for (Module registeredModule : MODULES.all()) {
                 for (ModuleKeybind binding : registeredModule.keybinds()) {
+                    if (!registeredModule.isEnabled() && !binding.isModuleToggle()) {
+                        continue;
+                    }
                     boolean pressed = binding.mapping().consumeClick();
                     if (registeredModule instanceof KeybindsOverlayModule overlay
                             && binding.id().equals("display")) {
@@ -249,11 +256,11 @@ public final class TansClient implements ClientModInitializer {
                 }
             }
             FreelookModule freelook = FreelookModule.instance();
-            if (freelook != null) {
+            if (freelook != null && freelook.isEnabled()) {
                 freelook.tick(client.screen == null && freelookKey.isDown());
             }
             CursorScrollModule cursor = CursorScrollModule.instance();
-            if (cursor != null) {
+            if (cursor != null && cursor.isEnabled()) {
                 cursor.tick(client);
             }
         });

@@ -159,7 +159,7 @@ public final class TansClient implements ClientModInitializer {
                 htrCategory
         ));
         screenshotKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.tansMinecraftScreenAdapter.getScreen(client)shot",
+                "key.tansclient.screenshot",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_F9,
                 htrCategory
