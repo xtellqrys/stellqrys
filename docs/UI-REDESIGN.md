@@ -25,6 +25,7 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Added 1.21.11 Mods filters for All, Favorites, Performance, Visuals, HUD, Utility, Quality of Life and Other, with an automatic responsive card grid.
 - Updated the 1.21.11 per-mod options page to a full-width compact shared row layout.
 - Added a 1.21.11 HUD Studio override with right-side Settings/Designer tabs, right-panel sections and a selected-element toolbar with hide, lock and delete actions.
+- Parts C1-C4 compile for common and mc1_21_11; mc26_2 source was not changed.
 
 ## Verified
 
@@ -35,13 +36,18 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Java common/1.21.11 builds and 26.2 compile/tests passed.
 - Worker tests passed.
 - Release bypass scan passed: 32 release/dist artifacts.
+- Final fresh release bypass scan passed: 31 release/dist artifacts.
+- Fresh unsigned MSI: 9.89 MiB. Fresh unsigned NSIS: 7.54 MiB.
 - Integrated Browser metrics passed at 900x600, 1280x720, 1920x1080, 2560x1440, 125% and 150% zoom with no horizontal overflow.
+- In-game visual checks could not be run in the Integrated Browser.
 
 ## Remaining
 
-- Full profile tab content, including logs stays hidden, Mods/Textures/Settings details.
-- Account menu Skins link and account menu cleanup.
-- Update/active downloads top-bar behavior.
+- Full profile-tab content for per-profile Mods, Textures and Settings is not yet complete.
+- Account menu Skins link and account-menu cleanup need a final review.
+- Update/active-download top-bar behavior needs final layout verification.
+- In-game C1-C4 visual verification remains manual.
+- C1-C4 need porting to mc26_2 later; common layout helpers may be shared, but 26.2 screens/screenshots were not changed.
 
 ## Manual checklist
 
@@ -51,3 +57,9 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Profile tabs: only Overview, Logs, Mods, Textures, Settings.
 - Cancel: works before download, during download/verify/start and after an error.
 - Media: no player bar, settings entry or background media timer.
+- Open the HTR main panel and verify Edit HUD, Mods/Options, Personalization and Info sections.
+- Open Mods and verify All/Favorites/Performance/Visuals/HUD/Utility/Quality of Life/Other filters and card-grid column reflow.
+- Open a HUD module and a non-HUD module; verify the options rows fit purpose and non-HUD modules have no HUD controls.
+- Open Edit HUD and verify right-side Settings/Designer tabs, sections and selected-element toolbar.
+- Check the panel, sidebar, grids and options at GUI scales Auto and x1-x4.
+- Open, close, retry and cancel launch flows; verify no stuck launching state.
