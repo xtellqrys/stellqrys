@@ -34,7 +34,7 @@ type IntegrityCheckState = {
   error?: string;
 };
 
-type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'shaders' | 'textures' | 'settings';
+type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
 
 const HTR_FABRIC_VERSION_OPTIONS = HTR_CLIENT_VERSIONS.flatMap((version) => {
   const versionId = getHtrFabricProfileId(version.minecraftVersion);
@@ -641,7 +641,7 @@ export function ProfilesScreen() {
           </div>
 
           <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border" role="tablist" aria-label="Version details">
-            {(['overview', 'logs', 'mods', 'shaders', 'textures', 'settings'] as VersionDetailTab[]).map((tab) => (
+            {(['overview', 'logs', 'mods', 'textures', 'settings'] as VersionDetailTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -659,8 +659,6 @@ export function ProfilesScreen() {
                     setActiveTab('mods');
                   } else if (tab === 'textures') {
                     setActiveTab('textures');
-                  } else if (tab === 'shaders') {
-                    setActiveTab('find-mods');
                   } else if (tab === 'settings') {
                     setActiveTab('settings');
                   }

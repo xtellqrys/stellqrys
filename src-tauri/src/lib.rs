@@ -21,7 +21,6 @@ struct LauncherState {
     children: Arc<Mutex<HashMap<u32, Child>>>,
     launch_cancelled: Arc<AtomicBool>,
     shutting_down: Arc<AtomicBool>,
-    media_bridge: Arc<Mutex<Option<media::MediaBridgeSession>>>,
     presence: Arc<presence::PresenceManager>,
 }
 
@@ -29,9 +28,6 @@ impl Drop for LauncherState {
     fn drop(&mut self) {
         self.shutting_down.store(true, Ordering::SeqCst);
         self.presence.shutdown();
-        if let Ok(mut bridge) = self.media_bridge.lock() {
-            bridge.take();
-        }
         if let Ok(mut children) = self.children.lock() {
             for child in children.values_mut() {
                 let _ = child.kill();
@@ -349,6 +345,9 @@ async fn launch_game(
         let mut report_progress = |stage: &str, progress: u8| {
             emit_launch_progress(&app, stage, progress);
         };
+        if launch_cancelled.load(Ordering::SeqCst) {
+            return Err("Launch cancelled.".into());
+        }
         report_progress("Preparing launch", 2);
         let mut java_path_for_launch = java_path;
         if let Some(htr_version) = htr_client::version_for_profile(&version_id) {
@@ -359,6 +358,9 @@ async fn launch_game(
                 &app_data_dir,
                 Some(&java_path_for_launch),
             )?;
+            if launch_cancelled.load(Ordering::SeqCst) {
+                return Err("Launch cancelled.".into());
+            }
             let profile_path = std::path::Path::new(&game_dir)
                 .join("versions")
                 .join(&version_id)
@@ -372,8 +374,14 @@ async fn launch_game(
                     &java_path_for_launch,
                 )?;
             }
+            if launch_cancelled.load(Ordering::SeqCst) {
+                return Err("Launch cancelled.".into());
+            }
             report_progress("Installing Fabric API", 5);
             fabric::install_api(&game_dir, htr_version.minecraft_version)?;
+            if launch_cancelled.load(Ordering::SeqCst) {
+                return Err("Launch cancelled.".into());
+            }
             if mod_menu {
                 report_progress("Resolving Mod Menu", 5);
                 fabric::install_mod_menu(
@@ -383,6 +391,9 @@ async fn launch_game(
                 )?;
             } else {
                 fabric::remove_mod_menu(&game_dir)?;
+            }
+            if launch_cancelled.load(Ordering::SeqCst) {
+                return Err("Launch cancelled.".into());
             }
             report_progress("Preparing the HTR Client mod", 5);
             htr_client::install_overlay(&game_dir, &version_id)?;
@@ -922,46 +933,6 @@ async fn curseforge_get_mod_files(
     run_blocking(move || curseforge::get_mod_files(mod_id, &mc_version, &mod_loader)).await?
 }
 
-#[tauri::command]
-async fn media_get_game_bridge(
-    game_dir: String,
-    version_id: String,
-    app: tauri::AppHandle,
-    state: tauri::State<'_, LauncherState>,
-) -> Result<media::MediaBridgeConfig, String> {
-    require_access(&app)?;
-    let bridge = Arc::clone(&state.media_bridge);
-    run_blocking(move || media::get_or_start_bridge(&bridge, &game_dir, &version_id)).await?
-}
-
-#[tauri::command]
-async fn media_get_state(
-    artwork_key: String,
-    app: tauri::AppHandle,
-) -> Result<media::MediaState, String> {
-    require_access(&app)?;
-    run_blocking(move || media::get_state(&artwork_key)).await?
-}
-
-#[tauri::command]
-async fn media_select_source(
-    source_id: String,
-    app: tauri::AppHandle,
-) -> Result<media::MediaState, String> {
-    require_access(&app)?;
-    run_blocking(move || media::select_source(&source_id)).await?
-}
-
-#[tauri::command]
-async fn media_send_command(
-    action: String,
-    position_ms: Option<u64>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    require_access(&app)?;
-    run_blocking(move || media::command(&action, position_ms)).await?
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -985,9 +956,6 @@ pub fn run() {
         })
         .setup(|app| {
             download_manager::initialize(event_emitter(app.handle()));
-            if let Err(error) = secrets::remove_legacy_media_credential() {
-                eprintln!("Could not clear obsolete media credential: {error}");
-            }
             let show = MenuItem::with_id(app, "show", "Show HTR Launcher", true, None::<&str>)?;
             let play = MenuItem::with_id(app, "play", "Play Minecraft", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit HTR Launcher", true, None::<&str>)?;
@@ -1082,11 +1050,7 @@ pub fn run() {
             download_texture_pack_from_url,
             search_curseforge,
             curseforge_get_mod_details,
-            curseforge_get_mod_files,
-            media_get_game_bridge,
-            media_get_state,
-            media_select_source,
-            media_send_command
+            curseforge_get_mod_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

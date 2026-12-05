@@ -18,6 +18,34 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LaunchState {
+    Idle,
+    Preparing,
+    Downloading,
+    Verifying,
+    Starting,
+    Success,
+    Error,
+    Cancelled,
+}
+
+impl LaunchState {
+    pub fn transition(self, next: LaunchState) -> Option<LaunchState> {
+        use LaunchState::*;
+        match (self, next) {
+            (Idle, Preparing) => Some(Preparing),
+            (Preparing, Downloading | Verifying | Starting | Error | Cancelled) => Some(next),
+            (Downloading, Verifying | Starting | Error | Cancelled) => Some(next),
+            (Verifying, Starting | Error | Cancelled) => Some(next),
+            (Starting, Success | Error | Cancelled) => Some(next),
+            (Success | Error | Cancelled, Idle) => Some(Idle),
+            (Error | Cancelled, Preparing) => Some(Preparing),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
@@ -1755,6 +1783,22 @@ fn substitute_args(args: Vec<String>, replacements: &HashMap<String, String>) ->
 
 #[cfg(test)]
 mod tests {
+    use super::LaunchState;
+
+    #[test]
+    fn launch_state_transitions_cover_success_error_cancel_and_retry() {
+        use LaunchState::*;
+        assert_eq!(Idle.transition(Preparing), Some(Preparing));
+        assert_eq!(Preparing.transition(Downloading), Some(Downloading));
+        assert_eq!(Downloading.transition(Verifying), Some(Verifying));
+        assert_eq!(Verifying.transition(Starting), Some(Starting));
+        assert_eq!(Starting.transition(Success), Some(Success));
+        assert_eq!(Starting.transition(Error), Some(Error));
+        assert_eq!(Downloading.transition(Cancelled), Some(Cancelled));
+        assert_eq!(Error.transition(Preparing), Some(Preparing));
+        assert_eq!(Cancelled.transition(Idle), Some(Idle));
+        assert_eq!(Success.transition(Downloading), None);
+    }
     use super::{
         display_output_line, ensure_launch_not_cancelled, library_artifact, list_local_versions,
         looks_like_game_started, parse_fabric_library_checksum, sanitize_output_line,

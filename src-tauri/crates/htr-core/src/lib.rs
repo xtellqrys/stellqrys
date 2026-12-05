@@ -12,7 +12,6 @@ pub mod game_paths;
 pub mod htr_client;
 pub mod java;
 pub mod manifest;
-pub mod media;
 pub mod microsoft;
 pub mod paths;
 pub mod performance_pack;

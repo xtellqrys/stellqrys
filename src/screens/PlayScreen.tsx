@@ -8,7 +8,6 @@ import { useAccountStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { useTexturePackStore } from '../stores/appStore';
-import { useMusicStore } from '../stores/appStore';
 import { Play, User, Box as Cube, Loader2, AlertCircle, CheckCircle, Plus, ChevronDown, Copy, FileText, Image, FolderOpen, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -35,7 +34,6 @@ import {
   getLatestCrashReport,
   getSystemInfo,
   getMinecraftDirectory,
-  getMediaGameBridge,
   launchGame,
   listLocalVersions,
   openVersionsFolder,
@@ -94,22 +92,6 @@ export function PlayScreen() {
   const activeAccount = accounts.find((account) => account.id === (activeProfile?.accountId || activeAccountId));
   const selectedMinecraftVersion = selectedVersionId ? getMinecraftVersion(selectedVersionId) : null;
   const enabledPacks = packs.filter(p => p.isEnabled && p.isValid);
-  const playerName = activeAccount?.profile?.name || activeAccount?.username || 'there';
-  const accountIsOnline = Boolean(
-    activeAccount &&
-    activeAccount.type !== 'offline' &&
-    activeAccount.accessToken &&
-    (!activeAccount.expiresAt || activeAccount.expiresAt > Date.now()) &&
-    navigator.onLine
-  );
-  const loaderName = selectedVersionId ? 'Fabric' : 'Not selected';
-  const memoryMax = activeProfile?.memory.max ?? settings.game.defaultMemory.max;
-  const memoryLabel = memoryMax >= 1024
-    ? `${(memoryMax / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`
-    : `${memoryMax} MB`;
-  const versionSummary = selectedVersionId
-    ? `Minecraft ${selectedMinecraftVersion} with Fabric`
-    : 'Select a version below';
 
   const showAccountMenu = activePopoverId === 'play-account';
   const showVersionMenu = activePopoverId === 'play-version';
@@ -385,33 +367,6 @@ export function PlayScreen() {
         }
       }
 
-      if (
-        selectedVersionId.startsWith('fabric-loader-') &&
-        selectedVersionId.endsWith('-1.21.11')
-      ) {
-        try {
-          const bridge = await getMediaGameBridge(gameDir, selectedVersionId);
-          throwIfLaunchCancelled();
-          jvmArgs.push(
-            `-Dtanslauncher.media.port=${bridge.port}`,
-            `-Dtanslauncher.media.token=${bridge.token}`,
-          );
-        } catch (error) {
-          throwIfLaunchCancelled();
-          const mediaError = error instanceof Error ? error.message : String(error);
-          addLog({
-            level: 'warn',
-            message: 'Windows media controls could not be prepared',
-            context: { error: mediaError },
-          });
-          await showMessage({
-            title: 'HTR Media Player HUD',
-            message: `The game will launch without Windows media controls. ${mediaError}`,
-            kind: 'warning',
-          });
-        }
-      }
-
       throwIfLaunchCancelled();
       const htrTheme = createHtrThemeConfig(
         settings.theme,
@@ -451,9 +406,6 @@ export function PlayScreen() {
         addLog({ level: 'info', message: 'Game launched successfully', context: { pid: result.pid } });
         setLaunchProgress({ stage: 'Game started!', progress: 100 });
 
-        if (settings.music.autoPauseOnLaunch) {
-          useMusicStore.getState().setPlaying(false);
-        }
 
         setTimeout(() => {
           setIsLaunching(false);
@@ -794,31 +746,67 @@ export function PlayScreen() {
         </div>,
         document.body
       )}
-      <section className="play-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-8">
-        <div className="relative z-10">
-          <p className="play-section-label">Dashboard</p>
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-            <h1 className="flex items-center gap-2 text-2xl font-semibold leading-tight sm:text-3xl">
-              <span>
-                Welcome back,{' '}
-                <span className="play-welcome-name inline-block max-w-[min(48vw,25rem)] truncate align-bottom" title={playerName}>
-                  {playerName}
-                </span>
-              </span>
-            </h1>
-            <div className="play-status-row flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-online={accountIsOnline}>
-              <span className={`h-2 w-2 rounded-full ${accountIsOnline ? 'bg-success' : 'bg-text-subtle'}`} aria-hidden="true" />
-              <span>{activeAccount ? (accountIsOnline ? 'Online account' : 'Offline account') : 'No account selected'}</span>
-              <span className="text-text-subtle" aria-hidden="true">·</span>
-              <span className="max-w-full truncate">{versionSummary}</span>
-              {activeProfile && (
-                <>
-                  <span className="text-text-subtle" aria-hidden="true">·</span>
-                  <span className="max-w-40 truncate" title={activeProfile.name}>{activeProfile.name}</span>
-                </>
-              )}
-            </div>
+      <section className="play-home-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-9">
+        <div className="play-home-hero__overlay absolute inset-0" aria-hidden="true" />
+        <div className="relative z-10 max-w-xl">
+          <p className="play-section-label">Selected profile</p>
+          <h1 className="mt-3 text-3xl font-semibold leading-tight sm:text-5xl">
+            {activeProfile?.name || '1.21.11 Fabric'}
+          </h1>
+          <p className="mt-2 text-body text-text-muted">Minecraft 1.21.11 · Fabric</p>
+          <div className="mt-6 flex items-center gap-2">
+            <button
+              type="button"
+              data-launch-game
+              className="btn-primary h-12 px-7"
+              onClick={() => void handleLaunch()}
+              disabled={isLaunching || isGameRunning}
+            >
+              <Play className="mr-2 h-4 w-4" />
+              {isLaunching ? 'Launching…' : isGameRunning ? 'Running' : 'Launch'}
+            </button>
+            <button
+              type="button"
+              className="btn-icon h-12 w-12"
+              aria-label="Open profile settings"
+              title="Profile settings"
+              onClick={() => {
+                if (activeProfile) setActiveProfile(activeProfile.id);
+                setActiveTab('profiles');
+              }}
+            >
+              <SettingsIcon className="h-5 w-5" />
+            </button>
           </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="profile-cards-heading" className="space-y-3">
+        <h2 id="profile-cards-heading" className="play-section-label">Profiles</h2>
+        <div className="play-profile-card-row">
+          {profiles.map((profile) => (
+            <button
+              type="button"
+              key={profile.id}
+              className={`play-profile-card ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
+              onClick={() => setActiveProfile(profile.id)}
+            >
+              <span className="play-profile-card__art" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block truncate text-body font-semibold">{profile.name}</span>
+                <span className="block text-caption text-text-muted">Minecraft 1.21.11 · Fabric</span>
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="play-profile-card play-profile-card--add"
+            onClick={() => setActiveTab('profiles')}
+            aria-label="Create profile"
+          >
+            <Plus className="h-5 w-5" />
+            <span className="text-caption font-semibold">Create profile</span>
+          </button>
         </div>
       </section>
 
@@ -1392,6 +1380,9 @@ export function PlayScreen() {
                   <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
                     Retry
                   </button>
+                  <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
+                    Close
+                  </button>
                 </div>
               </div>
             )}
@@ -1442,15 +1433,6 @@ export function PlayScreen() {
           )}
         </div>
 
-        <section className="play-glance glass-surface" aria-labelledby="play-glance-title">
-          <h2 id="play-glance-title" className="play-section-label">At a glance</h2>
-          <dl>
-            <div><dt>Instances</dt><dd>{profiles.length}</dd></div>
-            <div><dt>Memory</dt><dd>{memoryLabel}</dd></div>
-            <div><dt>Loader</dt><dd>{loaderName}</dd></div>
-            <div><dt>Client</dt><dd>{selectedVersionId || 'Not selected'}</dd></div>
-          </dl>
-        </section>
 
       </div>
 

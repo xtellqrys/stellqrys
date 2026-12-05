@@ -123,14 +123,6 @@ export interface TexturePack {
   icon?: string;
 }
 
-export interface MusicTrack {
-  id: string;
-  name: string;
-  path: string;
-  isDefault: boolean;
-  duration?: number;
-}
-
 export interface MediaBridgeConfig {
   port: number;
   token: string;
@@ -176,14 +168,6 @@ export interface AppSettings {
   discordRichPresenceEnabled: boolean;
   newsFeedUrl?: string;
   background: ThemeBackground;
-  music: {
-    enabled: boolean;
-    showPlayer: boolean;
-    volume: number;
-    trackId: string;
-    autoPauseOnLaunch: boolean;
-    autoPauseOnHidden: boolean;
-  };
   game: {
     javaPath: string;
     automaticMemory: boolean;
@@ -258,6 +242,6 @@ export interface DiagnosticData {
 export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'stats' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
 
 export interface OnboardingState {
-  step: 'welcome' | 'account' | 'version' | 'texturePack' | 'music' | 'theme' | 'finish' | 'complete';
+  step: 'welcome' | 'account' | 'version' | 'texturePack' | 'theme' | 'finish' | 'complete';
   completedSteps: string[];
 }

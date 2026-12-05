@@ -8,8 +8,6 @@ import type {
   DownloadItem,
   GameVersion,
   IntegrityReport,
-  MediaBridgeConfig,
-  SystemMediaState,
 } from './types/index';
 import type { HtrThemeConfig } from './lib/themes';
 
@@ -171,27 +169,6 @@ export async function repairMinecraftFiles(versionId: string, gameDir: string): 
   return invokeNative('repair_minecraft_files', { versionId, gameDir });
 }
 
-export async function getMediaGameBridge(
-  gameDir: string,
-  versionId: string,
-): Promise<MediaBridgeConfig> {
-  return invokeNative('media_get_game_bridge', { gameDir, versionId });
-}
-
-export async function getSystemMediaState(artworkKey = ''): Promise<SystemMediaState> {
-  return invokeNative('media_get_state', { artworkKey });
-}
-
-export async function selectSystemMediaSource(sourceId: string): Promise<SystemMediaState> {
-  return invokeNative('media_select_source', { sourceId });
-}
-
-export async function sendSystemMediaCommand(
-  action: 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek',
-  positionMs?: number,
-): Promise<void> {
-  return invokeNative('media_send_command', { action, positionMs: positionMs ?? null });
-}
 
 // [ADDED] Prepare Mojang metadata, client, libraries, natives, and assets before selecting a version.
 export async function prepareMinecraftVersion(versionId: string, gameDir: string): Promise<boolean> {

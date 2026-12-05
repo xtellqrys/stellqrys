@@ -1,0 +1,43 @@
+# HTR Launcher UI Redesign
+
+## Branch
+
+Created from `fix-client-bugs` on `ui-redesign`.
+
+## Completed in the first checkpoint
+
+- Removed the launcher left sidebar and launch-log bar from the main shell.
+- Removed the bottom launcher media player from the shell.
+- Removed launcher media Rust commands, bridge state and `htr-core::media` module.
+- Added a settings gear and a three-column top-bar grid.
+- Removed the visible online/version pill and removed the visible search box while preserving Ctrl+K.
+- Reworked Home with a selected-profile hero, Launch/settings controls and profile cards.
+- Removed the Home "At a glance" section.
+- Removed the "shaders" tab from 1.21.11 profile details.
+- Added launch cancellation stage checks and a Close action for launch errors.
+- Preserved the HTR theme, gradient and purple/pink accent styling.
+
+## Verified
+
+- Frontend production build passed after the first checkpoint.
+- Rust compile passed for the redesign/cancellation changes.
+- 1.21.11 keybind crash fix and tests passed earlier.
+
+## Remaining
+
+- Runtime download/cache/downscale of official 1.21.11 Minecraft art.
+- Full profile tab content, including logs stays hidden, Mods/Textures/Settings details.
+- Account menu Skins link and account menu cleanup.
+- Update/active downloads top-bar behavior.
+- Integrated Browser visual sweep.
+- Remove remaining launcher music/settings/onboarding references and verify no media timers remain.
+- Full test/build suite once the redesign is complete.
+
+## Manual checklist
+
+- Launcher top bar: no overlap or truncation at minimum, 1280x720, 1920x1080, 2560x1440 and 125%/150%.
+- Home hero: profile name, subtitle, Launch and settings icon.
+- Profile cards: selected highlight and create profile card.
+- Profile tabs: only Overview, Logs, Mods, Textures, Settings.
+- Cancel: works before download, during download/verify/start and after an error.
+- Media: no player bar, settings entry or background media timer.
