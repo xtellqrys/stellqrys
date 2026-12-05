@@ -59,3 +59,57 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Direct runtime and bundled dependency notices
+=============================================
+
+The locked dependency graph is authoritative. This inventory supplements, rather than
+replaces, every license and notice shipped by those packages.
+
+Launcher/web runtime:
+- @fontsource-variable/inter 5.x - SIL Open Font License 1.1
+- @tauri-apps/api and Tauri plugins 2.x - Apache-2.0 OR MIT
+- lucide-react 0.400.x - ISC (with listed Feather-derived icons under MIT)
+- React / React DOM 18.x - MIT
+- Zustand 4.x - MIT
+
+Rust/Tauri:
+- Tauri 2.x and Tauri plugins - Apache-2.0 OR MIT
+- serde, serde_json, base64, dirs, discord-rich-presence, dotenvy, getrandom, md-5,
+  open, regex, semver, sha1, sha2, png, sysinfo, tiny_http, uuid, zip, flate2, tar,
+  keyring, windows, and winreg - licenses are MIT, Apache-2.0, or MIT/Apache-2.0 as
+  declared by their exact locked crates
+- reqwest and rustls-tls dependencies - Apache-2.0 OR MIT with the upstream TLS crate
+  notices
+- ed25519-dalek / curve25519-dalek - BSD-3-Clause
+
+Java/Fabric:
+- Gson - Apache License 2.0
+- SLF4J - MIT
+- JUnit/JUnit Platform (test only) - Eclipse Public License 2.0
+- Fabric Loader and Fabric API - Apache License 2.0
+- LWJGL tinyfd bindings and bundled native tinyfiledialogs components are covered by
+  their LWJGL/tinyfiledialogs upstream license notices
+- Minecraft mappings/game files are used at build/runtime under Mojang/Microsoft terms
+  and are not relicensed by this repository
+
+Bundled fonts:
+- Inter - SIL Open Font License 1.1
+- Roboto - SIL Open Font License 1.1
+- Fraktur font assets - SIL Open Font License 1.1
+The complete font OFL texts remain next to the font assets under
+spotify-overlay/src/main/resources/assets/tansclient/font/.
+
+Runtime-download projects:
+Sodium, Iris, Entity Culling, FerriteCore, Lithium, ImmediatelyFast, and Cloth Config API
+are downloaded from Modrinth and are not bundled in launcher/client artifacts. Each
+project retains its own license and terms. Review current licenses before redistribution
+outside the launcher-managed download flow.
+
+Attribution requirement
+=======================
+
+Keep this inventory, the upstream license files, copyright statements, and any generated
+dependency notices with distributions. Regenerate/review the inventory when lockfiles or
+bundled assets change. The absence of a root license for the original HTR code does not
+change third-party licenses.

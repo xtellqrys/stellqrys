@@ -175,17 +175,14 @@ struct FileHash {
 }
 
 fn get_api_key() -> Result<String, String> {
-    let env_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or_else(|| "Could not locate the launcher repository root.".to_string())?
-        .join(".env");
-    if let Err(error) = dotenvy::from_path(&env_file) {
-        if !matches!(
-            &error,
-            dotenvy::Error::Io(io_error)
-                if io_error.kind() == std::io::ErrorKind::NotFound
-        ) {
-            return Err(format!("Could not load the local .env file: {error}"));
+    if std::env::var_os("CURSEFORGE_API_KEY").is_none() {
+        let env_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .map(|directory| directory.join(".env"))
+            .find(|candidate| candidate.is_file());
+        if let Some(env_file) = env_file {
+            dotenvy::from_path(&env_file)
+                .map_err(|error| format!("Could not load {}: {error}", env_file.display()))?;
         }
     }
 

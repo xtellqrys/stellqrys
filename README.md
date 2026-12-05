@@ -37,6 +37,18 @@ Copy `.env.example` to the ignored `.env` file for local development. Runtime va
 - `TANLAUNCHER_DISCORD_APPLICATION_ID` - public Discord application ID used for Rich Presence.
   Rich Presence remains fully inactive if it is unset.
 
+`CURSEFORGE_API_KEY` is read only at runtime from the launcher process environment or, for a
+development checkout, from the nearest `.env` file above the `htr-core` crate. It is not compiled
+as a build-time constant and is not packaged by Tauri, so it cannot be extracted from the
+installer merely by inspecting strings. A developer machine with a real `.env` still stores a
+secret in that local file and must keep it ignored and access-controlled.
+
+To remove all client-side possession of the CurseForge key, a future Worker proxy would need
+server-side endpoints for search/details/files, a Worker-only CurseForge secret, CORS and rate
+limits, response validation/caching, and launcher URL migration. That change is deliberately
+not implemented without approval because it changes API/authentication boundaries and requires
+coordinating a live Worker deployment.
+
 Cloudflare Worker secrets (configured only with Wrangler/Cloudflare, never stored in this
 repository):
 

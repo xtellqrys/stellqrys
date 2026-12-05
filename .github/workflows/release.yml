@@ -32,6 +32,8 @@ jobs:
             Select-Object -First 1).Matches.Groups[1].Value
           $cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"' |
             Select-Object -First 1).Matches.Groups[1].Value
+          $coreVersion = (Select-String -Path src-tauri/crates/htr-core/Cargo.toml -Pattern '^version = "([^"]+)"' |
+            Select-Object -First 1).Matches.Groups[1].Value
           $cargoLock = Get-Content src-tauri/Cargo.lock -Raw
           $cargoLockMatch = [regex]::Match($cargoLock, '(?ms)^\[\[package\]\]\r?\nname = "htr-launcher"\r?\nversion = "([^"]+)"')
           if (-not $cargoLockMatch.Success) {
@@ -39,6 +41,7 @@ jobs:
           }
           $cargoLockVersion = $cargoLockMatch.Groups[1].Value
           $versions = @($packageVersion, $packageLockVersion, $cargoVersion, $cargoLockVersion)
+          $versions += $coreVersion
           if ($versions | Where-Object { $_ -ne $version }) {
             throw "Launcher version metadata must all match src-tauri/tauri.conf.json version $version."
           }
