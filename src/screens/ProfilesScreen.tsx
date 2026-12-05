@@ -1,22 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProfileStore } from '../stores/appStore';
-import { useVersionStore } from '../stores/appStore';
-import { Plus, Trash2, Edit, Copy, Box as Cube, Save, X, Eye } from 'lucide-react';
-import { AlertCircle, CheckCircle2, Loader2, ShieldCheck, Wrench } from 'lucide-react';
-import { listen } from '@tauri-apps/api/event';
-import { isTauri } from '@tauri-apps/api/core';
+import { Plus, Save, X } from 'lucide-react';
 import { useAccountStore } from '../stores/appStore';
 import { useAppStore } from '../stores/appStore';
 import { AccountsScreen } from './AccountsScreen';
-import type { GameProfile, IntegrityProgress, IntegrityReport } from '../types';
+import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { getMinecraftDirectory, repairMinecraftFiles, verifyMinecraftFiles, openLatestLog, openGameFolder, getLatestCrashReport, showMessage, openExternal } from '../tauri-commands';
+import { openLatestLog, openGameFolder, getLatestCrashReport, showMessage, openExternal } from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
-  getVersionedGameDirectory,
   isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
@@ -24,15 +19,6 @@ import {
   getPerformancePackSettings,
   PERFORMANCE_PACK_MODS,
 } from '../lib/performancePack';
-
-type IntegrityCheckState = {
-  versionId: string;
-  gameDir: string;
-  status: 'scanning' | 'repairing' | 'complete' | 'error';
-  progress: number;
-  report?: IntegrityReport;
-  error?: string;
-};
 
 type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
 
@@ -58,24 +44,17 @@ export function ProfilesScreen() {
   const {
     activeTab,
     setActiveTab,
-    addLog,
     settings,
     requestTrayPlay,
   } = useAppStore();
-  const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
-  const { manifest } = useVersionStore();
+  const { profiles, activeProfileId, createProfile, updateProfile, setActiveProfile } = useProfileStore();
   const { accounts } = useAccountStore();
   const showingAccounts = activeTab === 'accounts';
-  const accountNames = new Map(accounts.map((account) => [account.id, account.username]));
 
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [integrityChecks, setIntegrityChecks] = useState<Record<string, IntegrityCheckState>>({});
-  const [detailProfileId, setDetailProfileId] = useState<string | null>(activeProfileId);
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
-  const detailProfile = profiles.find((profile) => profile.id === detailProfileId)
-    || profiles.find((profile) => profile.id === activeProfileId)
-    || profiles[0];
+  const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -152,12 +131,6 @@ export function ProfilesScreen() {
     setShowCreateModal(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this profile?')) {
-      deleteProfile(id);
-    }
-  };
-
   const handleDuplicate = (profile: GameProfile) => {
     createProfile({
       name: `${profile.name} (Copy)`,
@@ -189,106 +162,6 @@ export function ProfilesScreen() {
       performancePack: getPerformancePackSettings(),
       modMenu: false,
     });
-  };
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    let active = true;
-    let unlisten: (() => void) | undefined;
-    void listen<IntegrityProgress>('htr-integrity-progress', ({ payload }) => {
-      if (!active) return;
-      setIntegrityChecks((current) => {
-        const next = { ...current };
-        Object.entries(next).forEach(([profileId, check]) => {
-          if (check.versionId === payload.versionId && check.status === 'scanning') {
-            next[profileId] = {
-              ...check,
-              progress: payload.totalFiles > 0
-                ? Math.min(100, Math.round(payload.completedFiles / payload.totalFiles * 100))
-                : 100,
-            };
-          }
-        });
-        return next;
-      });
-    }).then((stopListening) => {
-      if (active) unlisten = stopListening;
-      else stopListening();
-    }).catch((error: unknown) => {
-      addLog({
-        level: 'warn',
-        message: 'Could not receive file verification progress',
-        context: { error: error instanceof Error ? error.message : String(error) },
-      });
-    });
-    return () => {
-      active = false;
-      unlisten?.();
-    };
-  }, [addLog]);
-
-  const resolveProfileGameDir = async (profile: GameProfile) => {
-    const baseDirectory = profile.gameDir.trim()
-      || settings.game.gameDirectory
-      || await getMinecraftDirectory();
-    const versionId = profile.versionId === 'latest-release'
-      ? manifest?.latest.release || profile.versionId
-      : profile.versionId;
-    return getVersionedGameDirectory(baseDirectory, getMinecraftVersion(versionId));
-  };
-
-  const handleVerifyFiles = async (profile: GameProfile) => {
-    if (!isTauri()) return;
-    setIntegrityChecks((current) => ({
-      ...current,
-      [profile.id]: {
-        versionId: profile.versionId,
-        gameDir: profile.gameDir,
-        status: 'scanning',
-        progress: 0,
-      },
-    }));
-    try {
-      const gameDir = await resolveProfileGameDir(profile);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], gameDir },
-      }));
-      const report = await verifyMinecraftFiles(profile.versionId, gameDir);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], gameDir, status: 'complete', progress: 100, report },
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'error', error: message },
-      }));
-    }
-  };
-
-  const handleRepairFiles = async (profile: GameProfile) => {
-    const check = integrityChecks[profile.id];
-    if (!check || !isTauri()) return;
-    setIntegrityChecks((current) => ({
-      ...current,
-      [profile.id]: { ...current[profile.id], status: 'repairing', progress: 0, error: undefined },
-    }));
-    try {
-      await repairMinecraftFiles(profile.versionId, check.gameDir);
-      const report = await verifyMinecraftFiles(profile.versionId, check.gameDir);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'complete', progress: 100, report },
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'error', error: message },
-      }));
-    }
   };
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -378,212 +251,11 @@ export function ProfilesScreen() {
         </div>
       ) : (
       <div id="profiles-panel" role="tabpanel" aria-labelledby="profiles-tab" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-small font-medium text-text-muted">{profiles.length} {profiles.length === 1 ? 'version' : 'versions'}</h2>
-        <span className="text-caption text-text-subtle">{accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}</span>
-      </div>
-
-      {profiles.length === 0 ? (
-        <div className="glass-surface rounded-lg border-dashed border-border-strong p-10 text-center">
-          <Cube className="mx-auto mb-4 h-10 w-10 text-text-subtle" />
-          <h2 className="text-title font-semibold mb-2">No profiles yet</h2>
-          <p className="text-body text-text-muted mb-6">Create your first profile to start playing</p>
-          <button
-            type="button"
-            onClick={() => { resetForm(); setEditingProfile(null); setShowCreateModal(true); }}
-            className="btn-primary"
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Create Profile
-          </button>
-        </div>
-      ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-          {profiles.map((profile) => {
-            const integrityCheck = integrityChecks[profile.id];
-            return (
-            <article
-              key={profile.id}
-              className={`card p-4 ${
-                profile.id === activeProfileId ? 'border-primary/50 bg-primary/5' : ''
-              }`}
-            >
-              <div className="space-y-4">
-                <div className="mb-4 flex items-start justify-between">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-semibold" title={profile.name}>{profile.name}</h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="badge badge-primary">Fabric</span>
-                      <span className="text-caption text-text-muted">{getMinecraftVersion(profile.versionId)}</span>
-                    </div>
-                    <p className="text-caption text-text-subtle">Playtime · {formatPlaytime(profile.playtimeSeconds)}</p>
-                  </div>
-                  <span className={`badge shrink-0 ${profile.id === activeProfileId ? 'badge-success' : profile.isDefault ? 'badge-primary' : 'bg-surface-elevated text-text-muted'}`}>
-                    {profile.id === activeProfileId ? 'Selected' : profile.isDefault ? 'Default' : 'Version'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border py-3 text-caption">
-                  <span className="text-text-muted">Memory</span>
-                  <span className="text-right font-mono text-text">{profile.memory.min}–{profile.memory.max} MB</span>
-                  <span className="text-text-muted">Account</span>
-                  <span className="truncate text-right text-text" title={accountNames.get(profile.accountId || '')}>
-                    {profile.accountId
-                      ? accountNames.get(profile.accountId) || 'Account unavailable'
-                      : 'Use active account'}
-                  </span>
-                  <span className="text-text-muted">Resource packs</span>
-                  <span className="text-right text-text">{profile.resourcePacks.length}</span>
-                  <span className="text-text-muted">Performance Pack</span>
-                  <span className="text-right text-text">
-                    {getPerformancePackSettings(profile).enabled ? 'Automatic' : 'Off'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {profile.id !== activeProfileId && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveProfile(profile.id)}
-                      className="btn-secondary flex-1 justify-center"
-                    >
-                      Use profile
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailProfileId(profile.id);
-                    setDetailTab('overview');
-                    requestAnimationFrame(() => document.getElementById('version-details')?.scrollIntoView({
-                      behavior: settings.reduceMotion ? 'auto' : 'smooth',
-                      block: 'start',
-                    }));
-                  }}
-                  className="btn-secondary btn-icon"
-                  aria-label={`View ${profile.name} details`}
-                  title="View details"
-                >
-                  <Eye className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleEdit(profile)}
-                  className="btn-secondary btn-icon"
-                  aria-label={`Edit ${profile.name}`}
-                  title="Edit profile"
-                >
-                  <Edit className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(profile)}
-                  className="btn-secondary btn-icon"
-                  aria-label={`Duplicate ${profile.name}`}
-                  title="Duplicate profile"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-                {!profile.isDefault && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(profile.id)}
-                    className="btn-secondary btn-icon text-danger hover:bg-danger/10"
-                    aria-label={`Delete ${profile.name}`}
-                    title="Delete profile"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-              <div className="space-y-2 border-t border-border pt-3">
-                <button
-                  type="button"
-                  onClick={() => void handleVerifyFiles(profile)}
-                  disabled={integrityCheck?.status === 'scanning' || integrityCheck?.status === 'repairing'}
-                  className="btn-secondary w-full justify-center"
-                >
-                  {integrityCheck?.status === 'scanning' || integrityCheck?.status === 'repairing'
-                    ? <Loader2 className="h-4 w-4 animate-spin" />
-                    : <ShieldCheck className="h-4 w-4" />}
-                  {integrityCheck?.status === 'scanning'
-                    ? 'Checking files…'
-                    : integrityCheck?.status === 'repairing'
-                      ? 'Repairing files…'
-                      : integrityCheck?.status === 'error' ? 'Try verification again' : 'Verify files'}
-                </button>
-                {integrityCheck && (
-                  <div className="rounded-lg bg-surface-elevated p-3 text-caption" aria-live="polite">
-                    {(integrityCheck.status === 'scanning' || integrityCheck.status === 'repairing') && (
-                      <>
-                        <div className="flex items-center justify-between gap-2 text-text-muted">
-                          <span>{integrityCheck.status === 'repairing' ? 'Repairing files…' : 'Checking game files…'}</span>
-                          {integrityCheck.status === 'scanning' && <span>{integrityCheck.progress}%</span>}
-                        </div>
-                        {integrityCheck.status === 'scanning' && (
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-                            <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${integrityCheck.progress}%` }} />
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {integrityCheck.status === 'complete' && integrityCheck.report && (
-                      integrityCheck.report.corruptFiles.length === 0 ? (
-                        <p className="flex items-center gap-2 text-success">
-                          <CheckCircle2 className="h-4 w-4 shrink-0" />
-                          All files OK · {integrityCheck.report.checkedFiles} checked
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          <p className="flex items-center gap-2 text-warning">
-                            <AlertCircle className="h-4 w-4 shrink-0" />
-                            {integrityCheck.report.corruptFiles.length} files are corrupted or missing
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => void handleRepairFiles(profile)}
-                            className="btn-primary w-full justify-center"
-                          >
-                            <Wrench className="h-4 w-4" />
-                            Repair files
-                          </button>
-                        </div>
-                      )
-                    )}
-                    {integrityCheck.status === 'error' && (
-                      <p className="break-words text-danger">{integrityCheck.error}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-              </div>
-            </article>
-            );
-          })}
-        </div>
-        {detailProfile && (
-          <aside className="glass-surface sticky top-5 rounded-lg border border-border p-4" aria-label="Selected version">
-            <p className="eyebrow">Selected version</p>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="badge badge-primary">Fabric</span>
-              <span className="text-caption text-text-muted">
-                {getMinecraftVersion(detailProfile.versionId)}
-              </span>
-            </div>
-            <h2 className="mt-3 text-xl font-semibold">{detailProfile.name}</h2>
-            <p className="mt-1 text-caption text-text-muted">
-              {formatPlaytime(detailProfile.playtimeSeconds)} played · {detailProfile.sessionCount || 0} sessions
-            </p>
-          </aside>
-        )}
-        </div>
-      )}
       </div>
       )}
 
       {!showingAccounts && detailProfile && (
-        <section id="version-details" className="profiles-detail-section glass-surface scroll-mt-4 rounded-xl p-4 sm:p-5">
+        <section id="version-details" className="profiles-detail-section glass-surface -mt-5 scroll-mt-4 rounded-xl p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow">Version details</p>

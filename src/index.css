@@ -1683,13 +1683,8 @@ html.dark {
 }
 
 .profiles-detail-section {
-  width: calc(100% - 340px);
-}
-
-@media (max-width: 1279px) {
-  .profiles-detail-section {
-    width: 100%;
-  }
+  width: 100%;
+  max-width: none;
 }
 
 .topbar-window-controls {
