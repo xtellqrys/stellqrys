@@ -688,6 +688,16 @@ async fn detect_java(app: tauri::AppHandle) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn get_minecraft_release_art(app: tauri::AppHandle) -> Result<String, String> {
+    require_access(&app)?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Could not locate launcher data: {error}"))?;
+    run_blocking(move || release_art::fetch_and_cache(&app_data_dir)).await?
+}
+
+#[tauri::command]
 async fn detect_java21(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     require_access(&app)?;
     run_blocking(|| java::detect_java_for_major(21)).await?
@@ -1032,6 +1042,7 @@ pub fn run() {
             detect_java,
             detect_java21,
             ensure_java21,
+            get_minecraft_release_art,
             get_system_info,
             validate_texture_pack,
             copy_texture_pack,

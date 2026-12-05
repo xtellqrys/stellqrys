@@ -13,6 +13,11 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Removed the visible online/version pill and removed the visible search box while preserving Ctrl+K.
 - Reworked Home with a selected-profile hero, Launch/settings controls and profile cards.
 - Removed the Home "At a glance" section.
+- Removed launcher media/player code and settings.
+- Added profile tabs for Logs, Mods, Textures and Settings while keeping Overview.
+- Added a runtime official-art loader with disk cache and theme-gradient fallback.
+- Official source page: `https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-11`
+- Usage status: the page is Mojang's official release page, but no explicit public reuse/license statement was found for reusing its artwork. The implementation therefore caches it as optional launcher presentation art and uses the gradient fallback; confirm Mojang/Minecraft usage terms before commercial redistribution.
 - Removed the "shaders" tab from 1.21.11 profile details.
 - Added launch cancellation stage checks and a Close action for launch errors.
 - Preserved the HTR theme, gradient and purple/pink accent styling.

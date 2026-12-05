@@ -187,6 +187,10 @@ export async function ensureJava21(preferredJava?: string): Promise<string> {
   return invokeNative('ensure_java21', { preferredJava: preferredJava || null });
 }
 
+export async function getMinecraftReleaseArt(): Promise<string> {
+  return invokeNative('get_minecraft_release_art');
+}
+
 export interface SystemInfo {
   totalMemoryMb: number;
   logicalCores: number;

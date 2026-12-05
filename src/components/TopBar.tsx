@@ -399,6 +399,9 @@ export function TopBar() {
             <button type="button" className="btn-ghost justify-center text-caption" onClick={() => openAccounts()}>
               Manage accounts
             </button>
+            <button type="button" className="btn-ghost col-span-2 justify-center text-caption" onClick={() => setActiveTab('skins')}>
+              Skins
+            </button>
           </div>
         </AnchoredPopover>
 

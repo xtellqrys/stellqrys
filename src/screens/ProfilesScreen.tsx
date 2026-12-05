@@ -12,7 +12,7 @@ import { AccountsScreen } from './AccountsScreen';
 import type { GameProfile, IntegrityProgress, IntegrityReport } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { getMinecraftDirectory, repairMinecraftFiles, verifyMinecraftFiles } from '../tauri-commands';
+import { getMinecraftDirectory, repairMinecraftFiles, verifyMinecraftFiles, openLatestLog, openGameFolder, getLatestCrashReport, showMessage, openExternal } from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
@@ -60,7 +60,6 @@ export function ProfilesScreen() {
     setActiveTab,
     addLog,
     settings,
-    setLaunchLogExpanded,
     requestTrayPlay,
   } = useAppStore();
   const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
@@ -652,16 +651,6 @@ export function ProfilesScreen() {
                 }`}
                 onClick={() => {
                   setDetailTab(tab);
-                  if (tab === 'logs') {
-                    setActiveTab('play');
-                    setLaunchLogExpanded(true);
-                  } else if (tab === 'mods') {
-                    setActiveTab('mods');
-                  } else if (tab === 'textures') {
-                    setActiveTab('textures');
-                  } else if (tab === 'settings') {
-                    setActiveTab('settings');
-                  }
                 }}
               >
                 {tab}
@@ -683,6 +672,41 @@ export function ProfilesScreen() {
                 label="Active days"
                 value={String(new Set((detailProfile.playHistory || []).map((entry) => entry.date)).size)}
               />
+            </div>
+          )}
+          {detailTab === 'logs' && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" onClick={() => void openLatestLog(detailProfile.gameDir)}>Open latest log</button>
+              <button type="button" className="btn-secondary" onClick={() => void openGameFolder(detailProfile.gameDir)}>Open game folder</button>
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  const report = await getLatestCrashReport(detailProfile.gameDir);
+                  await navigator.clipboard.writeText(report || 'No crash report found.');
+                  await showMessage({ title: 'Crash Report', message: report ? 'Crash report copied.' : 'No crash report was found.', kind: report ? 'info' : 'warning' });
+                } catch (error) {
+                  await showMessage({ title: 'Crash Report', message: error instanceof Error ? error.message : 'Could not copy crash report.', kind: 'error' });
+                }
+              }}>Copy crash report</button>
+            </div>
+          )}
+          {detailTab === 'mods' && (
+            <div className="mt-4 space-y-3">
+              <p className="text-caption text-text-muted">Managed mods and performance toggles for this profile.</p>
+              <button type="button" className="btn-secondary" onClick={() => setActiveTab('mods')}>Open Mods page</button>
+              <button type="button" className="btn-secondary" onClick={() => setActiveTab('find-mods')}>Browse Modrinth / CurseForge</button>
+            </div>
+          )}
+          {detailTab === 'textures' && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <p className="text-caption text-text-muted">Resource packs for this profile.</p>
+              <button type="button" className="btn-secondary" onClick={() => setActiveTab('textures')}>Manage textures</button>
+              <button type="button" className="btn-secondary" onClick={() => void openExternal('https://packsmc.com/')}>Browse packsmc.com</button>
+            </div>
+          )}
+          {detailTab === 'settings' && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>Edit profile</button>
+              <button type="button" className="btn-secondary" onClick={() => handleDuplicate(detailProfile)}>Duplicate</button>
             </div>
           )}
         </section>

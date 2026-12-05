@@ -41,6 +41,7 @@ import {
   openLatestLog,
   detectJava,
   ensureJava21,
+  getMinecraftReleaseArt,
   isMinecraftRunning,
   installPerformancePack,
   showMessage,
@@ -102,6 +103,7 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
   const launchedProfileIdRef = useRef<string | null>(null);
@@ -148,6 +150,20 @@ export function PlayScreen() {
       active = false;
     };
   }, [addLog, settings.game.automaticMemory, updateProfile]);
+  React.useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void getMinecraftReleaseArt()
+      .then((url) => {
+        if (active) setReleaseArtUrl(url);
+      })
+      .catch(() => {
+        if (active) setReleaseArtUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   React.useEffect(() => {
     if (!isTauri()) return;
     let active = true;
@@ -746,7 +762,10 @@ export function PlayScreen() {
         </div>,
         document.body
       )}
-      <section className="play-home-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-9">
+      <section
+        className="play-home-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-9"
+        style={releaseArtUrl ? { backgroundImage: `url("${releaseArtUrl}")`, backgroundPosition: 'center', backgroundSize: 'cover' } : undefined}
+      >
         <div className="play-home-hero__overlay absolute inset-0" aria-hidden="true" />
         <div className="relative z-10 max-w-xl">
           <p className="play-section-label">Selected profile</p>

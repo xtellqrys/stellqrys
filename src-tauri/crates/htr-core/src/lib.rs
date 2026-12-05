@@ -16,6 +16,7 @@ pub mod microsoft;
 pub mod paths;
 pub mod performance_pack;
 pub mod presence;
+pub mod release_art;
 pub mod resource_packs;
 pub mod secrets;
 pub mod skins;
