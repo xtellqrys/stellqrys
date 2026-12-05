@@ -464,7 +464,7 @@ public final class TansClient implements ClientModInitializer {
         return WaypointStore.currentContext(client).map(context -> {
             PERFORMANCE_BENCHMARK.start(
                     benchmarkIdentity(context),
-                    context.worldLabel() + " · " + context.dimensionId()
+                    context.worldLabel() + " - " + context.dimensionId()
             );
             return true;
         }).orElse(false);

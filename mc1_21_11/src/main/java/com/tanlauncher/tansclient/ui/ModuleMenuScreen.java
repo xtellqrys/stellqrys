@@ -150,12 +150,12 @@ public final class ModuleMenuScreen extends Screen {
         int y = 76;
         drawTabParagraph(graphics, "HTR Client " + ownModVersion(), y);
         drawTabParagraph(graphics,
-                "• Responsive client navigation with direct access to HUD, module, profile, "
+                "- Responsive client navigation with direct access to HUD, module, profile, "
                         + "keybind, theme, and preference screens.", y + 30);
         drawTabParagraph(graphics,
-                "• Unified module discovery using category chips and local name/description search.", y + 66);
+                "- Unified module discovery using category chips and local name/description search.", y + 66);
         drawTabParagraph(graphics,
-                "• Compact per-module option sections and HUD design navigation.", y + 102);
+                "- Compact per-module option sections and HUD design navigation.", y + 102);
     }
 
     private void renderCredits(GuiGraphics graphics) {
@@ -164,7 +164,7 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "Client-side Minecraft features for HTR Launcher.", 102);
         drawTabParagraph(graphics,
-                "Package: com.tanlauncher.tansclient  •  Version: " + ownModVersion(), 138);
+                "Package: com.tanlauncher.tansclient  -  Version: " + ownModVersion(), 138);
         drawTabParagraph(graphics, "UI: native HTR client screens and bundled assets.", 174);
     }
 

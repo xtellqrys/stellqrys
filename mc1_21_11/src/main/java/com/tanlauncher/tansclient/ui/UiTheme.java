@@ -22,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class UiTheme {
     private static final Logger LOGGER = LoggerFactory.getLogger("tansclient");
@@ -33,6 +35,7 @@ public final class UiTheme {
     private static final int[] GRADIENT_LOOKUP = new int[256];
     private static final int TEXT_CACHE_SIZE = 256;
     private static final Map<String, FontDescription> FONT_CACHE = new HashMap<>();
+    private static final Set<String> WARNED_FONT_RESOURCES = ConcurrentHashMap.newKeySet();
     private static final Map<String, Component> TEXT_CACHE = createTextCache();
     public static int BG = 0xFF120E1B;
     public static int GRADIENT_START = 0xFF171020;
@@ -226,7 +229,7 @@ public final class UiTheme {
         try {
             fontIdentifier = Identifier.parse(fontFamily);
         } catch (IllegalArgumentException error) {
-            LOGGER.warn("Invalid HTR font identifier; using Minecraft's default font.", error);
+            warnMissingFontOnce(fontFamily, "Invalid HTR font identifier", error);
             return FontDescription.DEFAULT;
         }
         if (!INTER_FONT.equals(fontIdentifier)) {
@@ -276,6 +279,10 @@ public final class UiTheme {
                 throw new IllegalStateException(
                         "HTR font definition is missing Roboto or a vanilla glyph fallback.");
             }
+            validateBundledFontResource("tansclient:font/inter/intervariable.ttf",
+                    "/assets/tansclient/font/inter/intervariable.ttf");
+            validateBundledFontResource("tansclient:font/fraktur/unifrakturmaguntia-book.ttf",
+                    "/assets/tansclient/font/fraktur/unifrakturmaguntia-book.ttf");
 
             Font font = Font.createFont(Font.TRUETYPE_FONT, fontStream);
             if (font.canDisplayUpTo("HTR Launcher 0123456789 AaZz?!-") >= 0) {
@@ -283,8 +290,25 @@ public final class UiTheme {
             }
             return new FontDescription.Resource(fontIdentifier);
         } catch (IOException | FontFormatException | IllegalStateException | JsonParseException error) {
-            LOGGER.warn("HTR UI font could not be loaded; using Minecraft's default font.", error);
+            warnMissingFontOnce("tansclient:inter", "HTR UI font could not be loaded", error);
             return FontDescription.DEFAULT;
+        }
+    }
+
+    private static void validateBundledFontResource(String identifier, String resourcePath) {
+        if (UiTheme.class.getResourceAsStream(resourcePath) == null) {
+            warnMissingFontOnce(identifier, "Bundled HTR font file is missing", null);
+        }
+    }
+
+    private static void warnMissingFontOnce(String identifier, String message, Throwable error) {
+        if (!WARNED_FONT_RESOURCES.add(identifier)) {
+            return;
+        }
+        if (error == null) {
+            LOGGER.warn("{}: {}; using Minecraft's default font.", message, identifier);
+        } else {
+            LOGGER.warn("{}: {}; using Minecraft's default font.", message, identifier, error);
         }
     }
 
