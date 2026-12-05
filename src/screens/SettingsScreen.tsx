@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
-import { detectJava, getMinecraftDirectory, getSystemInfo, regenerateLauncherThemePack, selectDirectory, showMessage, saveFile, selectFile, readFileText, writeFileText } from '../tauri-commands';
+import { detectJava21, getMinecraftDirectory, getSystemInfo, regenerateLauncherThemePack, selectDirectory, showMessage, saveFile, selectFile, readFileText, writeFileText } from '../tauri-commands';
 import { Save, Loader2, FolderOpen, Trash2, RefreshCw, Download, Upload, CheckCircle, Copy } from 'lucide-react';
 import type { AppSettings } from '../types';
 import { normalizeTheme, themeOptions } from '../lib/themes';
@@ -195,7 +195,7 @@ export function SettingsScreen() {
     setIsDetectingJava(true);
     setJavaDetectionError(null);
     try {
-      const paths = await detectJava();
+      const paths = await detectJava21();
       setJavaPaths(paths);
       const currentPath = useAppStore.getState().settings.game.javaPath;
       const matchingPath = paths.find((path) =>

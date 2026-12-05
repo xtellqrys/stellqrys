@@ -677,6 +677,25 @@ async fn detect_java(app: tauri::AppHandle) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn detect_java21(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    require_access(&app)?;
+    run_blocking(|| java::detect_java_for_major(21)).await?
+}
+
+#[tauri::command]
+async fn ensure_java21(
+    preferred_java: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    require_access(&app)?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Could not locate the launcher data folder: {error}"))?;
+    run_blocking(move || java::ensure_runtime(21, &app_data_dir, preferred_java.as_deref())).await?
+}
+
+#[tauri::command]
 async fn get_system_info(app: tauri::AppHandle) -> Result<system_info::SystemInfo, String> {
     require_access(&app)?;
     run_blocking(system_info::detect).await?
@@ -1043,6 +1062,8 @@ pub fn run() {
             repair_minecraft_files,
             list_local_versions,
             detect_java,
+            detect_java21,
+            ensure_java21,
             get_system_info,
             validate_texture_pack,
             copy_texture_pack,

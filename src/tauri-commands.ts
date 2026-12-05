@@ -202,6 +202,14 @@ export async function detectJava(): Promise<string[]> {
   return invokeNative('detect_java');
 }
 
+export async function detectJava21(): Promise<string[]> {
+  return invokeNative('detect_java21');
+}
+
+export async function ensureJava21(preferredJava?: string): Promise<string> {
+  return invokeNative('ensure_java21', { preferredJava: preferredJava || null });
+}
+
 export interface SystemInfo {
   totalMemoryMb: number;
   logicalCores: number;

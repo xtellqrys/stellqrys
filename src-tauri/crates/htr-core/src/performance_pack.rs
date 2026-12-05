@@ -125,7 +125,7 @@ pub fn install(
     let mut manifest = read_manifest(&manifest_path);
     let client = reqwest::blocking::Client::builder()
         .user_agent("HTRLauncher/1.0.44 performance-pack")
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|error| format!("Could not initialize Modrinth client: {error}"))?;

@@ -42,6 +42,7 @@ import {
   openGameFolder,
   openLatestLog,
   detectJava,
+  ensureJava21,
   isMinecraftRunning,
   installPerformancePack,
   showMessage,
@@ -337,7 +338,7 @@ export function PlayScreen() {
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
       const javaPath = supportedHtrVersion
-        ? settings.game.javaPath || ''
+        ? await ensureJava21(settings.game.javaPath || undefined)
         : settings.game.javaPath || (await detectJava())[0] || '';
       throwIfLaunchCancelled();
       if (!javaPath && !supportedHtrVersion) {
@@ -359,12 +360,27 @@ export function PlayScreen() {
         try {
           const supported = getSupportedHtrVersion(selectedVersionId);
           if (!supported) throw new Error('The selected Fabric profile is not supported.');
-          const results = await installPerformancePack(
-            gameDir,
-            supported.minecraftVersion,
-            supported.loaderVersion,
-            performancePackSelections(performancePack),
-          );
+          let timeoutId: ReturnType<typeof setTimeout> | undefined;
+          const packTimeout = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(
+              () => reject(new Error('Performance Pack check timed out after 90 seconds.')),
+              90_000,
+            );
+          });
+          let results;
+          try {
+            results = await Promise.race([
+              installPerformancePack(
+                gameDir,
+                supported.minecraftVersion,
+                supported.loaderVersion,
+                performancePackSelections(performancePack),
+              ),
+              packTimeout,
+            ]);
+          } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+          }
           const installedCount = results.filter((result) =>
             result.status === 'installed' || result.status === 'cached'
           ).length;
