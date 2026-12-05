@@ -575,29 +575,6 @@ export function ProfilesScreen() {
             <p className="mt-1 text-caption text-text-muted">
               {formatPlaytime(detailProfile.playtimeSeconds)} played · {detailProfile.sessionCount || 0} sessions
             </p>
-            <div className="mt-5 grid gap-2">
-              <button
-                type="button"
-                className="btn-primary w-full justify-center"
-                onClick={() => {
-                  setActiveProfile(detailProfile.id);
-                  setActiveTab('play');
-                  requestTrayPlay();
-                }}
-              >
-                Launch
-              </button>
-              <button
-                type="button"
-                className="btn-secondary w-full justify-center"
-                onClick={() => document.getElementById('version-details')?.scrollIntoView({
-                  behavior: settings.reduceMotion ? 'auto' : 'smooth',
-                  block: 'start',
-                })}
-              >
-                View details
-              </button>
-            </div>
           </aside>
         )}
         </div>
@@ -606,7 +583,7 @@ export function ProfilesScreen() {
       )}
 
       {!showingAccounts && detailProfile && (
-        <section id="version-details" className="glass-surface scroll-mt-4 rounded-xl p-4 sm:p-5">
+        <section id="version-details" className="profiles-detail-section glass-surface scroll-mt-4 rounded-xl p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow">Version details</p>

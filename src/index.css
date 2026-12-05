@@ -1682,9 +1682,22 @@ html.dark {
   margin-right: 8px;
 }
 
+.profiles-detail-section {
+  width: calc(100% - 340px);
+}
+
+@media (max-width: 1279px) {
+  .profiles-detail-section {
+    width: 100%;
+  }
+}
+
 .topbar-window-controls {
   flex: none;
   justify-self: end;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, white 8%, transparent);
 }
 
 .quick-search-trigger {

@@ -411,37 +411,20 @@ export function TopBar() {
             <span className="text-caption">Launching…</span>
           </div>
         )}
+        {currentWindow && (
+          <div className="topbar-window-controls drag-region no-drag flex items-center gap-1">
+            <button type="button" onClick={handleMinimize} className="btn-icon drag-region no-drag h-8 w-8 p-1" aria-label="Minimize" title="Minimize">
+              <Minus className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={handleMaximize} className="btn-icon drag-region no-drag h-8 w-8 p-1" aria-label={isMaximized ? 'Restore' : 'Maximize'} title={isMaximized ? 'Restore' : 'Maximize'}>
+              {isMaximized ? <Copy className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={handleClose} className="btn-icon drag-region no-drag h-8 w-8 p-1 hover:text-danger" aria-label="Close" title="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
-
-      {currentWindow && <div className="topbar-window-controls drag-region no-drag flex items-center gap-1">
-        <button
-          type="button"
-          onClick={handleMinimize}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1"
-          aria-label="Minimize"
-          title="Minimize"
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={handleMaximize}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1"
-          aria-label={isMaximized ? 'Restore' : 'Maximize'}
-          title={isMaximized ? 'Restore' : 'Maximize'}
-        >
-          {isMaximized ? <Copy className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={handleClose}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1 hover:text-danger"
-          aria-label="Close"
-          title="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>}
     </header>
   );
 }
