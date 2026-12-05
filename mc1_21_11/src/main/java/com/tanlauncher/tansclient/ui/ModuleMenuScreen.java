@@ -77,6 +77,10 @@ public final class ModuleMenuScreen extends Screen {
     private long lastScrollFrameNanos;
     private boolean sortByCategory;
     private EditBox searchBox;
+    private EditBox headerSearchBox;
+    private HtrIconButton headerBackButton;
+    private HtrIconButton headerForwardButton;
+    private HtrIconButton headerCloseButton;
     private Button serverCompatibleModeButton;
     private Button sidebarEditHud;
     private Button sidebarExport;
@@ -192,15 +196,34 @@ public final class ModuleMenuScreen extends Screen {
         sidebarWidth = ClientMenuPhase3.sidebarLayout(this.width, this.height).width();
         contentLeft = 4 + sidebarWidth + HtrMenuSpacing.MD;
         int closeWidth = 24;
-        boolean inGame = Minecraft.getInstance().player != null;
-        HtrIconButton closeButton = new HtrIconButton(
-                inGame
-                        ? Math.max(8, contentLeft - closeWidth - HtrMenuSpacing.XS)
-                        : this.width - closeWidth - HtrMenuSpacing.SM,
-                9, closeWidth,
+        int headerLeft = 12;
+        headerBackButton = new HtrIconButton(headerLeft, 9, 24,
+                UiTheme.text("Back"), IconTexture.Icon.CHEVRON_LEFT, button -> onClose());
+        headerForwardButton = new HtrIconButton(headerLeft + 28, 9, 24,
+                UiTheme.text("Forward"), IconTexture.Icon.CHEVRON_RIGHT, button -> {});
+        headerForwardButton.active = false;
+        int searchWidth = Math.max(120, Math.min(280, this.width / 4));
+        int searchX = this.width - searchWidth - closeWidth - HtrMenuSpacing.SM - 8;
+        headerSearchBox = new EditBox(this.font, searchX, 7,
+                searchWidth, UiTheme.SMALL_CONTROL_HEIGHT, UiTheme.text("Search"));
+        headerSearchBox.setHint(UiTheme.text("Search"));
+        headerSearchBox.setValue(searchText);
+        headerSearchBox.setResponder(search -> {
+            searchText = search;
+            if (selectedTab == Tab.MODS) {
+                refreshCards();
+            }
+        });
+        headerCloseButton = new HtrIconButton(
+                this.width - closeWidth - HtrMenuSpacing.SM, 9, closeWidth,
                 UiTheme.text("Close"), IconTexture.Icon.CLOSE, button -> onClose());
-        closeButton.setTooltip(Tooltip.create(UiTheme.text("Close")));
-        addRenderableWidget(closeButton);
+        headerBackButton.setTooltip(Tooltip.create(UiTheme.text("Back")));
+        headerForwardButton.setTooltip(Tooltip.create(UiTheme.text("Forward")));
+        headerCloseButton.setTooltip(Tooltip.create(UiTheme.text("Close")));
+        addRenderableWidget(headerBackButton);
+        addRenderableWidget(headerForwardButton);
+        addRenderableWidget(headerSearchBox);
+        addRenderableWidget(headerCloseButton);
 
         initSidebarControls();
         if (selectedTab == Tab.MODS) {
@@ -291,21 +314,33 @@ public final class ModuleMenuScreen extends Screen {
         addRenderableWidget(sidebarSaveProfile);
 
         ClientMenuPhase3.SidebarLayout layout = ClientMenuPhase3.sidebarLayout(this.width, this.height);
-        int navigationY = Math.max(88, layout.top());
-        for (String label : ClientMenuPhase3.SIDEBAR_LABELS) {
+        int navigationY = Math.max(72, layout.top());
+        int navigationHeight = this.height < 300 ? 16 : layout.rowHeight();
+        int navigationGap = this.height < 300 ? 2 : 3;
+        for (String label : java.util.List.of(
+                "Edit HUD",
+                "Mods",
+                "Profiles",
+                "Keybinds",
+                "Waypoints",
+                "Settings",
+                "Themes",
+                "Preferences",
+                "Changelog",
+                "Credits")) {
             String normalized = label.toLowerCase(Locale.ROOT);
             MenuChipButton navigation = new MenuChipButton(
                     sidebarContentLeft,
                     navigationY,
                     sidebarContentWidth,
-                    layout.rowHeight(),
+                    navigationHeight,
                     UiTheme.text(label),
                     button -> navigateSidebar(normalized),
                     () -> sidebarDestinationSelected(normalized),
                     sidebarIcon(normalized));
             navigation.setTooltip(Tooltip.create(UiTheme.text(label)));
             addRenderableWidget(navigation);
-            navigationY += layout.rowHeight() + layout.gap();
+            navigationY += navigationHeight + navigationGap;
         }
     }
 
@@ -316,6 +351,8 @@ public final class ModuleMenuScreen extends Screen {
             case "mods" -> showTab(Tab.MODS);
             case "profiles" -> showTab(Tab.PROFILES);
             case "keybinds" -> Minecraft.getInstance().setScreen(new KeybindManagerScreen(this));
+            case "waypoints" -> showTab(Tab.WAYPOINTS);
+            case "settings" -> showTab(Tab.SETTINGS);
             case "themes" -> Minecraft.getInstance().setScreen(new ThemeEditorScreen(this));
             case "preferences" -> Minecraft.getInstance().setScreen(new UiPreferencesScreen(this));
             case "changelog" -> showTab(Tab.CHANGELOG);
@@ -328,6 +365,8 @@ public final class ModuleMenuScreen extends Screen {
         return switch (destination) {
             case "mods" -> selectedTab == Tab.MODS;
             case "profiles" -> selectedTab == Tab.PROFILES;
+            case "waypoints" -> selectedTab == Tab.WAYPOINTS;
+            case "settings" -> selectedTab == Tab.SETTINGS;
             case "changelog" -> selectedTab == Tab.CHANGELOG;
             case "credits" -> selectedTab == Tab.CREDITS;
             default -> false;
@@ -340,6 +379,8 @@ public final class ModuleMenuScreen extends Screen {
             case "mods" -> IconTexture.Icon.MODULES;
             case "profiles" -> IconTexture.Icon.ACCOUNT;
             case "keybinds" -> IconTexture.Icon.KEYBOARD;
+            case "waypoints" -> IconTexture.Icon.WAYPOINT;
+            case "settings" -> IconTexture.Icon.GEAR;
             case "themes" -> IconTexture.Icon.THEME;
             case "preferences" -> IconTexture.Icon.GEAR;
             case "changelog" -> IconTexture.Icon.EDIT;
@@ -951,10 +992,9 @@ public final class ModuleMenuScreen extends Screen {
         UiShape.rounded(graphics, 5, 5, panelRight - 1, 36,
                 MenuScale.withAlpha(UiTheme.HEADER, panelAlpha / 255.0), UiMetrics.RADIUS_SMALL + 1);
         graphics.fill(5, 35, panelRight - 1, 36, UiTheme.ACCENT);
-        IconTexture.drawIcon(graphics, IconTexture.Icon.MODULES, 19, 20, 16);
-        UiText.drawTracked(graphics, this.font, "HTR CLIENT", 32, 12, UiTheme.TEXT, 1);
-        graphics.drawString(this.font, UiTheme.text("MODULE LIBRARY"),
-                32, 23, UiTheme.TEXT_MUTED, false);
+        IconTexture.drawIcon(graphics, IconTexture.Icon.MODULES, 72, 20, 16);
+        UiText.drawTracked(graphics, this.font, tabDisplayTitle(selectedTab, 120).toUpperCase(Locale.ROOT),
+                92, 12, UiTheme.TEXT, 1);
 
         renderSidebar(graphics, opacity);
         if (selectedTab == Tab.MODS) {
@@ -1128,9 +1168,13 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
+            int nameBarTop = cardTop + cardHeight - 22;
+            UiShape.rounded(graphics, left + 6, nameBarTop,
+                    left + cardWidth - 6, cardTop + cardHeight - 6,
+                    UiTheme.withAlpha(UiTheme.ACCENT, 61), UiTheme.RADIUS_SMALL);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
-                    left + cardWidth / 2, titleY, UiTheme.TEXT);
+                    left + cardWidth / 2, nameBarTop + 4, UiTheme.TEXT);
             if (module.isNew()) {
                 UiShape.rounded(graphics, left + cardWidth - cardPadding - 36, cardTop + cardPadding,
                         left + cardWidth - cardPadding, cardTop + cardPadding + 14,
@@ -1243,6 +1287,14 @@ public final class ModuleMenuScreen extends Screen {
         UiShape.rounded(graphics, sidebarLeft, 36, sidebarRight, this.height - 4,
                 MenuScale.withAlpha(UiTheme.SIDEBAR, alpha / 255.0), 6);
         graphics.fill(sidebarRight - 1, 36, sidebarRight, this.height - 4, UiTheme.BORDER);
+        graphics.drawString(this.font, UiTheme.text("EDIT HUD"),
+                sidebarLeft + 8, 64, UiTheme.TEXT_MUTED, false);
+        graphics.drawString(this.font, UiTheme.text("MODS & OPTIONS"),
+                sidebarLeft + 8, 84, UiTheme.TEXT_MUTED, false);
+        graphics.drawString(this.font, UiTheme.text("PERSONALIZATION"),
+                sidebarLeft + 8, 178, UiTheme.TEXT_MUTED, false);
+        graphics.drawString(this.font, UiTheme.text("INFO"),
+                sidebarLeft + 8, 218, UiTheme.TEXT_MUTED, false);
         UiText.drawTracked(graphics, this.font, "PROFILE", sidebarLeft + 8, 41, UiTheme.TEXT_MUTED, 1);
         graphics.fill(sidebarLeft + 8, 74, sidebarRight - 8, 75, UiTheme.BORDER);
         graphics.drawString(this.font, UiTheme.text(sidebarWidth < 140 ? "CONFIG" : "CONFIGURATION"),
@@ -1250,6 +1302,8 @@ public final class ModuleMenuScreen extends Screen {
                         - (sidebarEditHud.getHeight() + HtrMenuSpacing.SM) * 4
                         - this.font.lineHeight - HtrMenuSpacing.SM),
                 UiTheme.TEXT_MUTED, false);
+        graphics.drawString(this.font, UiTheme.text("HTR " + ownModVersion()),
+                        sidebarLeft + 8, this.height - 18, UiTheme.TEXT_MUTED, false);
     }
 
     private static int surfaceColor(double opacity) {

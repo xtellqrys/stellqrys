@@ -26,6 +26,7 @@ sourceSets {
                 "ui/BackgroundManager.java",
                 "ui/InstalledModsScreen.java",
                 "ui/KeybindManagerScreen.java",
+                "hud/HudEditorScreen.java",
                 "ui/ModMenuScreenOpener.java",
                 "ui/HtrTitleScreen.java",
                 "ui/HtrPauseScreen.java",

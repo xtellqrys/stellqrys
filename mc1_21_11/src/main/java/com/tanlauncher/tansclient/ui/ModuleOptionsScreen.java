@@ -94,9 +94,9 @@ public final class ModuleOptionsScreen extends Screen {
         settingWidgets.clear();
         visibleSettingWidgets.clear();
         sectionControls.clear();
-        sidebarWidth = (int) Math.round(this.width * 0.21);
-        panelLeft = 4 + sidebarWidth + HtrMenuSpacing.MD;
-        panelWidth = this.width - panelLeft - 8;
+        sidebarWidth = 0;
+        panelLeft = HtrMenuSpacing.MD;
+        panelWidth = this.width - panelLeft - HtrMenuSpacing.MD;
         int descriptionWidth = panelWidth - (hasHudControls(module) ? 84 : 28);
         moduleDescriptionLines = UiText.wrap(this.font, module.description(), descriptionWidth, 2);
         int extraDescriptionLines = Math.max(0, moduleDescriptionLines.size() - 1);
@@ -806,19 +806,18 @@ public final class ModuleOptionsScreen extends Screen {
         graphics.fill(UiMetrics.PANEL_MARGIN + 1, 69, panelRight - 1, 70, UiTheme.ACCENT);
         int sidebarLeft = UiMetrics.PANEL_MARGIN;
         int sidebarRight = sidebarLeft + sidebarWidth;
-        UiShape.rounded(graphics, sidebarLeft, 70, sidebarRight, panelBottom,
-                MenuScale.withAlpha(UiTheme.SIDEBAR, opacity), 6);
-        graphics.fill(sidebarRight - 1, 70, sidebarRight, panelBottom, UiTheme.BORDER);
-        IconTexture.drawIcon(graphics, IconTexture.Icon.MODULES, 43, 44, 16);
-        UiText.drawTracked(graphics, this.font, "HTR CLIENT", 56, 31, UiTheme.TEXT, 1);
-        graphics.drawString(this.font, UiTheme.text("MODULE OPTIONS"),
-                56, 46, UiTheme.TEXT_MUTED, false);
-        graphics.fill(sidebarLeft + 16, 84, sidebarLeft + 44, 112, UiTheme.CARD_HOVER);
-        IconTexture.drawModule(graphics, module.id(), sidebarLeft + 30, 98, 18);
-        UiText.drawTracked(graphics, this.font, "DEFAULT PROFILE", sidebarLeft + 52, 88, UiTheme.TEXT, 1);
+        if (sidebarWidth > 0) {
+            UiShape.rounded(graphics, sidebarLeft, 70, sidebarRight, panelBottom,
+                    MenuScale.withAlpha(UiTheme.SIDEBAR, opacity), 6);
+            graphics.fill(sidebarRight - 1, 70, sidebarRight, panelBottom, UiTheme.BORDER);
+        }
+        IconTexture.drawModule(graphics, module.id(), panelLeft + 28, 98, 18);
+        UiText.drawTracked(graphics, this.font,
+                UiText.clamp(this.font, module.name().toUpperCase(Locale.ROOT),
+                        Math.max(1, panelWidth - 170)),
+                panelLeft + 52, 82, UiTheme.TEXT, 1);
         graphics.drawString(this.font, UiTheme.text(module.category().name()),
-                sidebarLeft + 52, 102, UiTheme.TEXT_MUTED, false);
-        graphics.fill(sidebarLeft + 16, 128, sidebarRight - 12, 129, UiTheme.BORDER);
+                panelLeft + 52, 102, UiTheme.TEXT_MUTED, false);
 
         UiShape.rounded(graphics, panelLeft, 74, panelLeft + panelWidth, this.height - 46,
                 MenuScale.withAlpha(UiTheme.CARD, opacity + 0.15), 6);
