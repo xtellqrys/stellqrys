@@ -13,7 +13,6 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { LauncherNews } from '../components/LauncherNews';
 import { getPerformanceJvmArgs } from '../lib/performance';
 import { parseJvmArguments } from '../lib/performance';
 import { createHtrThemeConfig } from '../lib/themes';
@@ -829,7 +828,7 @@ export function PlayScreen() {
         </div>
       </section>
 
-      <div className="play-dashboard-grid grid gap-5">
+      <div className="play-dashboard-grid hidden" aria-hidden="true">
         <div className="play-primary-column space-y-4">
           <div className="play-selectors grid gap-4">
             <div className="glass-surface relative min-w-0 rounded-lg p-4">
@@ -1455,7 +1454,6 @@ export function PlayScreen() {
 
       </div>
 
-      <LauncherNews feedUrl={settings.newsFeedUrl} />
 
     </div>
   );

@@ -27,16 +27,17 @@ Created from `fix-client-bugs` on `ui-redesign`.
 - Frontend production build passed after the first checkpoint.
 - Rust compile passed for the redesign/cancellation changes.
 - 1.21.11 keybind crash fix and tests passed earlier.
+- Frontend build, ESLint and htr-core tests passed.
+- Java common/1.21.11 builds and 26.2 compile/tests passed.
+- Worker tests passed.
+- Release bypass scan passed: 32 release/dist artifacts.
+- Integrated Browser metrics passed at 900x600, 1280x720, 1920x1080, 2560x1440, 125% and 150% zoom with no horizontal overflow.
 
 ## Remaining
 
-- Runtime download/cache/downscale of official 1.21.11 Minecraft art.
 - Full profile tab content, including logs stays hidden, Mods/Textures/Settings details.
 - Account menu Skins link and account menu cleanup.
 - Update/active downloads top-bar behavior.
-- Integrated Browser visual sweep.
-- Remove remaining launcher music/settings/onboarding references and verify no media timers remain.
-- Full test/build suite once the redesign is complete.
 
 ## Manual checklist
 
