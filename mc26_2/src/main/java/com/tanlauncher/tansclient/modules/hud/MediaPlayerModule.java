@@ -12,6 +12,8 @@ import com.tanlauncher.tansclient.setting.NumberSetting;
 import com.tanlauncher.tansclient.setting.OptionSection;
 import com.tanlauncher.tansclient.ui.UiShape;
 import com.tanlauncher.tansclient.ui.UiTheme;
+import com.tanlauncher.tansclient.util.CachedTimeText;
+import com.tanlauncher.tansclient.util.PerformanceFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -54,6 +56,21 @@ public final class MediaPlayerModule extends HudModule {
     private boolean hasArtwork;
     private long lastActiveAt;
     private int titleScrollOffset;
+    private MediaState cachedState;
+    private String cachedError = "";
+    private int cachedTextWidth = -1;
+    private int cachedLayout = -1;
+    private boolean cachedShowArtist;
+    private boolean cachedScrollTitle;
+    private String cachedTitle = "";
+    private String cachedSubtitle = "";
+    private String cachedSourceDetails = "";
+    private String cachedTimes = "--:-- / --:--";
+    private long cachedPositionSecond = -1;
+    private long cachedDurationSecond = -1;
+    private boolean cachedTimesActive;
+    private final CachedTimeText positionTime = new CachedTimeText();
+    private final CachedTimeText durationTime = new CachedTimeText();
 
     public MediaPlayerModule() {
         super("media-player", "Media Player", "Shows and controls the active Windows media session.", false);
@@ -106,22 +123,18 @@ public final class MediaPlayerModule extends HudModule {
         }
         int textX = drawArtwork ? coverSize + 12 : 8;
         int textWidth = width - textX - 8;
-        String title = state.active() ? nonBlank(state.title(), "Unknown track") : "Nothing playing";
-        title = scrollTitle.value() ? scrollingTitle(title, textWidth) : title;
-        HudDrawing.drawText(this, client, graphics, truncate(client, title, textWidth),
+        refreshDetails(client, state, textWidth, true);
+        String title = displayTitle(client, state, textWidth);
+        HudDrawing.drawText(this, client, graphics, title,
                 textX, 7, titleColor.value(), true);
-        String subtitle = state.active() ? nonBlank(state.artist(), "Unknown artist")
-                : bridge.lastError().isEmpty() ? "Windows media session" : "Media controls unavailable";
+        String subtitle = cachedSubtitle;
         if (showArtist.value()) {
-            HudDrawing.drawText(this, client, graphics, truncate(client, subtitle, textWidth),
+            HudDrawing.drawText(this, client, graphics, subtitle,
                     textX, 20, artistColor.value(), false);
         }
 
         if (layout.value() == Layout.FULL) {
-            String sourceDetails = String.join(" · ",
-                    nonBlank(state.album(), ""),
-                    nonBlank(state.sourceName(), "Windows media session")).replaceFirst("^ · | · $", "");
-            HudDrawing.drawText(this, client, graphics, truncate(client, sourceDetails, textWidth),
+            HudDrawing.drawText(this, client, graphics, cachedSourceDetails,
                     textX, 31, artistColor.value(), false);
             if (showProgress.value()) {
                 drawProgress(client, graphics, state, textX, width - textX - 8);
@@ -195,8 +208,12 @@ public final class MediaPlayerModule extends HudModule {
         }
         String padded = title + "   ";
         int start = (int) (System.currentTimeMillis() / 400 % padded.length());
+        if (start == titleScrollOffset) {
+            return cachedTitle;
+        }
+        titleScrollOffset = start;
         String rotated = padded.substring(start) + padded.substring(0, start);
-        return truncate(client, rotated, width);
+        return cachedTitle = truncate(client, rotated, width);
     }
 
     private void drawCover(GuiGraphicsExtractor graphics, int size) {
@@ -237,10 +254,8 @@ public final class MediaPlayerModule extends HudModule {
             graphics.fill(x, barY, x + (int) Math.round(width * progress), barY + 3,
                     styledColor(progressColor.value()));
         }
-        String times = state.active()
-                ? formatTime(state.positionMs()) + " / " + formatTime(state.durationMs())
-                : "--:-- / --:--";
-        HudDrawing.drawText(this, client, graphics, times, x, 51, artistColor.value(), false);
+        refreshTimes(state);
+        HudDrawing.drawText(this, client, graphics, cachedTimes, x, 51, artistColor.value(), false);
     }
 
     private void drawControls(
@@ -311,9 +326,61 @@ public final class MediaPlayerModule extends HudModule {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private static String formatTime(long millis) {
-        long seconds = millis / 1_000;
-        return String.format("%d:%02d", seconds / 60, seconds % 60);
+    private String displayTitle(Minecraft client, MediaState state, int textWidth) {
+        String raw = state.active() ? nonBlank(state.title(), "Unknown track") : "Nothing playing";
+        boolean needsRefresh = state != cachedState
+                || textWidth != cachedTextWidth
+                || layout.value().ordinal() != cachedLayout
+                || scrollTitle.value() != cachedScrollTitle;
+        if (needsRefresh) {
+            cachedState = state;
+            cachedTextWidth = textWidth;
+            cachedLayout = layout.value().ordinal();
+            cachedScrollTitle = scrollTitle.value();
+            cachedTitle = truncate(client, raw, textWidth);
+            titleScrollOffset = -1;
+        }
+        return cachedScrollTitle ? scrollingTitle(raw, textWidth) : cachedTitle;
+    }
+
+    private void refreshDetails(Minecraft client, MediaState state, int textWidth, boolean source) {
+        String error = bridge.lastError();
+        boolean detailsChanged = state != cachedState
+                || textWidth != cachedTextWidth
+                || layout.value().ordinal() != cachedLayout
+                || !error.equals(cachedError)
+                || showArtist.value() != cachedShowArtist;
+        if (!detailsChanged && (!source || !cachedSourceDetails.isEmpty())) {
+            return;
+        }
+        cachedError = error;
+        cachedShowArtist = showArtist.value();
+        String subtitle = state.active() ? nonBlank(state.artist(), "Unknown artist")
+                : error.isEmpty() ? "Windows media session" : "Media controls unavailable";
+        cachedSubtitle = truncate(client, subtitle, textWidth);
+        cachedSourceDetails = truncate(client,
+                PerformanceFormatting.joinNonBlank(
+                        nonBlank(state.album(), ""),
+                        nonBlank(state.sourceName(), "Windows media session"),
+                        " · "),
+                textWidth);
+    }
+
+    private void refreshTimes(MediaState state) {
+        long positionSecond = Math.max(0, state.positionMs()) / 1_000;
+        long durationSecond = Math.max(0, state.durationMs()) / 1_000;
+        if (state.active() == cachedTimesActive
+                && positionSecond == cachedPositionSecond
+                && durationSecond == cachedDurationSecond) {
+            return;
+        }
+        cachedTimesActive = state.active();
+        cachedPositionSecond = positionSecond;
+        cachedDurationSecond = durationSecond;
+        cachedTimes = state.active()
+                ? positionTime.milliseconds(state.positionMs()) + " / "
+                        + durationTime.milliseconds(state.durationMs())
+                : "--:-- / --:--";
     }
 
     public enum Layout {

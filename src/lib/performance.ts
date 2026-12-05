@@ -25,3 +25,42 @@ export function getPerformanceJvmArgs(
     return true;
   });
 }
+
+export function parseJvmArguments(value: string): string[] {
+  const arguments_: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  let escaping = false;
+
+  for (const character of value.trim()) {
+    if (escaping) {
+      current += character;
+      escaping = false;
+      continue;
+    }
+    if (character === '\\' && quote !== "'") {
+      escaping = true;
+      continue;
+    }
+    if (quote) {
+      if (character === quote) quote = null;
+      else current += character;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (/\s/.test(character)) {
+      if (current) arguments_.push(current);
+      current = '';
+      continue;
+    }
+    current += character;
+  }
+
+  if (escaping) current += '\\';
+  if (quote) throw new Error(`Unclosed ${quote} quote in JVM arguments.`);
+  if (current) arguments_.push(current);
+  return arguments_;
+}

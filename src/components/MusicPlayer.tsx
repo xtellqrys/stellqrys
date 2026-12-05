@@ -124,10 +124,10 @@ export function MusicPlayer() {
     let active = true;
     let timeout: number | undefined;
     const poll = async () => {
-      if (!active) return;
+      if (!active || document.hidden) return;
       try {
         const minimized = await getCurrentWindow().isMinimized();
-        if (document.hidden || minimized) return;
+        if (!active || document.hidden || minimized) return;
         const state = await getSystemMediaState(mediaStateRef.current.artworkKey);
         if (active) {
           setMediaState(state);
@@ -144,13 +144,31 @@ export function MusicPlayer() {
           }
         }
       } finally {
-        if (active) timeout = window.setTimeout(() => void poll(), 1000);
+        if (active && !document.hidden) timeout = window.setTimeout(() => void poll(), 1000);
       }
     };
-    void poll();
+    const resumePolling = () => {
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => void poll(), 0);
+    };
+    const pausePolling = () => {
+      if (timeout !== undefined) {
+        window.clearTimeout(timeout);
+        timeout = undefined;
+      }
+    };
+    resumePolling();
+    document.addEventListener('visibilitychange', pausePolling);
+    document.addEventListener('visibilitychange', resumePolling);
+    window.addEventListener('blur', pausePolling);
+    window.addEventListener('focus', resumePolling);
     return () => {
       active = false;
-      if (timeout !== undefined) window.clearTimeout(timeout);
+      pausePolling();
+      document.removeEventListener('visibilitychange', pausePolling);
+      document.removeEventListener('visibilitychange', resumePolling);
+      window.removeEventListener('blur', pausePolling);
+      window.removeEventListener('focus', resumePolling);
     };
   }, [addLog]);
 

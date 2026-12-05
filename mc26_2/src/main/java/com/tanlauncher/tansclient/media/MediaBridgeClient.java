@@ -22,9 +22,7 @@ public final class MediaBridgeClient {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
     private static final long POLL_INTERVAL_MS = 1_000;
 
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(REQUEST_TIMEOUT)
-            .build();
+    private volatile HttpClient httpClient;
     private final String baseUrl;
     private final String token;
     private final AtomicBoolean pollPending = new AtomicBoolean();
@@ -57,7 +55,7 @@ public final class MediaBridgeClient {
         HttpRequest request = request(baseUrl + "/media/state?artworkKey=" + artworkKey)
                 .GET()
                 .build();
-        httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        httpClient().sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .whenComplete((response, failure) -> {
                     try {
                         if (failure != null) {
@@ -87,7 +85,7 @@ public final class MediaBridgeClient {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        httpClient().sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .whenComplete((response, failure) -> {
                     if (failure != null) {
                         setError("Could not reach the HTR media bridge.");
@@ -103,6 +101,22 @@ public final class MediaBridgeClient {
         return HttpRequest.newBuilder(URI.create(url))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Authorization", "Bearer " + token);
+    }
+
+    private HttpClient httpClient() {
+        HttpClient current = httpClient;
+        if (current == null) {
+            synchronized (this) {
+                current = httpClient;
+                if (current == null) {
+                    current = HttpClient.newBuilder()
+                            .connectTimeout(REQUEST_TIMEOUT)
+                            .build();
+                    httpClient = current;
+                }
+            }
+        }
+        return current;
     }
 
     private void setError(String error) {

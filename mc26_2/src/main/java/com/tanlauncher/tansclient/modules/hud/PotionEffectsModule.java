@@ -4,6 +4,7 @@ import com.tanlauncher.tansclient.hud.HudDrawing;
 import com.tanlauncher.tansclient.hud.HudModule;
 import com.tanlauncher.tansclient.setting.BooleanSetting;
 import com.tanlauncher.tansclient.setting.EnumSetting;
+import com.tanlauncher.tansclient.util.PerformanceFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -79,10 +80,11 @@ public final class PotionEffectsModule extends HudModule {
             return;
         }
         nextUpdateAt = now + 250;
-        rows.clear();
+        int rowIndex = 0;
         cachedWidth = 72;
         cachedHorizontalWidth = 0;
         if (client.player == null) {
+            rows.clear();
             return;
         }
 
@@ -93,19 +95,22 @@ public final class PotionEffectsModule extends HudModule {
             String name = effect.getEffect().value().getDisplayName().getString();
             int amplifier = effect.getAmplifier() + 1;
             int ticks = effect.getDuration();
-            String duration = effect.isInfiniteDuration() ? "inf" : formatDuration(ticks);
-            String text = name + " " + amplifier + "  " + duration;
             int effectColor = effect.getEffect().value().getColor();
-            EffectRow row = new EffectRow(text, client.font.width(text), effectColor, ticks);
-            rows.add(row);
+            EffectRow row;
+            if (rowIndex < rows.size()) {
+                row = rows.get(rowIndex);
+            } else {
+                row = new EffectRow();
+                rows.add(row);
+            }
+            row.update(name, amplifier, ticks, effect.isInfiniteDuration(), effectColor, client);
+            rowIndex++;
             cachedWidth = Math.max(cachedWidth, row.textWidth + 18);
             cachedHorizontalWidth += row.textWidth + 20;
         }
-    }
-
-    private static String formatDuration(int ticks) {
-        int totalSeconds = Math.max(0, ticks) / 20;
-        return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
+        if (rowIndex < rows.size()) {
+            rows.subList(rowIndex, rows.size()).clear();
+        }
     }
 
     private enum Orientation {
@@ -113,5 +118,37 @@ public final class PotionEffectsModule extends HudModule {
         HORIZONTAL
     }
 
-    private record EffectRow(String text, int textWidth, int color, int ticksRemaining) {}
+    private static final class EffectRow {
+        private String name = "";
+        private int amplifier;
+        private int durationSecond = -1;
+        private boolean infinite;
+        private String text = "";
+        private int textWidth;
+        private int color;
+        private int ticksRemaining;
+
+        private void update(
+                String name,
+                int amplifier,
+                int ticks,
+                boolean infinite,
+                int color,
+                Minecraft client
+        ) {
+            int durationSecond = Math.max(0, ticks) / 20;
+            if (!name.equals(this.name) || amplifier != this.amplifier
+                    || durationSecond != this.durationSecond || infinite != this.infinite) {
+                this.name = name;
+                this.amplifier = amplifier;
+                this.durationSecond = durationSecond;
+                this.infinite = infinite;
+                text = name + " " + amplifier + "  "
+                        + (infinite ? "inf" : PerformanceFormatting.minutesSeconds(durationSecond));
+                textWidth = client.font.width(text);
+            }
+            this.color = color;
+            ticksRemaining = ticks;
+        }
+    }
 }

@@ -28,10 +28,14 @@ pub fn detect() -> Result<SystemInfo, String> {
 }
 
 fn recommended_memory_mb(total_memory_mb: u64) -> u32 {
-    let available_for_game = total_memory_mb.saturating_sub(1024);
-    let recommendation = (total_memory_mb / 2)
-        .min(available_for_game)
-        .clamp(512, 8192);
+    let recommendation_mb = if total_memory_mb < 4096 {
+        total_memory_mb / 4
+    } else if total_memory_mb < 12_288 {
+        2048
+    } else {
+        4096
+    };
+    let recommendation = recommendation_mb.min(total_memory_mb / 2).clamp(512, 4096);
     ((recommendation / 256) * 256) as u32
 }
 
@@ -41,9 +45,10 @@ mod tests {
 
     #[test]
     fn memory_recommendation_reserves_headroom_and_caps_large_allocations() {
+        assert_eq!(recommended_memory_mb(8192), 2048);
+        assert_eq!(recommended_memory_mb(16384), 4096);
         assert_eq!(recommended_memory_mb(4096), 2048);
-        assert_eq!(recommended_memory_mb(16384), 8192);
-        assert_eq!(recommended_memory_mb(2048), 1024);
+        assert_eq!(recommended_memory_mb(2048), 512);
         assert_eq!(recommended_memory_mb(512), 512);
     }
 }

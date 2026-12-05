@@ -8,7 +8,6 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const DISCORD_APPLICATION_ID: &str = "REPLACE_WITH_DISCORD_APPLICATION_ID";
 const DISCORD_INVITE: &str = "https://discord.gg/htrdx";
 const ACTIVITY_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -30,62 +29,96 @@ enum ActivityState {
 }
 
 pub struct PresenceManager {
+    worker: Mutex<Option<PresenceWorker>>,
+}
+
+struct PresenceWorker {
     sender: mpsc::Sender<Command>,
-    worker: Mutex<Option<JoinHandle<()>>>,
+    handle: JoinHandle<()>,
 }
 
 impl Default for PresenceManager {
     fn default() -> Self {
-        let (sender, receiver) = mpsc::channel();
-        let worker = thread::Builder::new()
-            .name("htr-discord-presence".into())
-            .spawn(move || run_worker(receiver));
-        if let Err(error) = &worker {
-            eprintln!("Could not start Discord Rich Presence worker: {error}");
-        }
-
         Self {
-            sender,
-            worker: Mutex::new(worker.ok()),
+            worker: Mutex::new(None),
         }
     }
 }
 
 impl PresenceManager {
-    pub fn set_enabled(&self, enabled: bool) {
-        let _ = self.sender.send(Command::SetEnabled(enabled));
+    pub fn set_enabled(&self, enabled: bool) -> Result<(), String> {
+        if enabled {
+            let application_id = application_id().ok_or_else(|| {
+                "Discord Rich Presence is not configured. Set TANLAUNCHER_DISCORD_APPLICATION_ID."
+                    .to_string()
+            })?;
+            let mut worker = self
+                .worker
+                .lock()
+                .map_err(|_| "Discord Rich Presence worker is unavailable.".to_string())?;
+            if worker.is_none() {
+                let (sender, receiver) = mpsc::channel();
+                let handle = thread::Builder::new()
+                    .name("htr-discord-presence".into())
+                    .spawn(move || run_worker(receiver, application_id))
+                    .map_err(|error| {
+                        format!("Could not start Discord Rich Presence worker: {error}")
+                    })?;
+                *worker = Some(PresenceWorker { sender, handle });
+            }
+            if let Some(worker) = worker.as_ref() {
+                let _ = worker.sender.send(Command::SetEnabled(true));
+            }
+            Ok(())
+        } else {
+            self.stop_worker();
+            Ok(())
+        }
     }
 
     pub fn set_game(&self, version_id: &str) {
-        let _ = self.sender.send(Command::SetGame(version_id.to_string()));
+        if let Ok(worker) = self.worker.lock() {
+            if let Some(worker) = worker.as_ref() {
+                let _ = worker.sender.send(Command::SetGame(version_id.to_string()));
+            }
+        }
     }
 
     pub fn set_idle(&self) {
-        let _ = self.sender.send(Command::SetIdle);
+        if let Ok(worker) = self.worker.lock() {
+            if let Some(worker) = worker.as_ref() {
+                let _ = worker.sender.send(Command::SetIdle);
+            }
+        }
     }
 
     pub fn shutdown(&self) {
-        let _ = self.sender.send(Command::Shutdown);
-        if let Ok(mut worker) = self.worker.lock() {
-            if let Some(worker) = worker.take() {
-                let _ = worker.join();
-            }
+        self.stop_worker();
+    }
+
+    fn stop_worker(&self) {
+        let Ok(mut worker) = self.worker.lock() else {
+            return;
+        };
+        if let Some(worker) = worker.take() {
+            let _ = worker.sender.send(Command::Shutdown);
+            let _ = worker.handle.join();
         }
     }
 }
 
 impl Drop for PresenceManager {
     fn drop(&mut self) {
-        let _ = self.sender.send(Command::Shutdown);
         if let Ok(worker) = self.worker.get_mut() {
             if let Some(worker) = worker.take() {
-                let _ = worker.join();
+                let _ = worker.sender.send(Command::Shutdown);
+                let _ = worker.handle.join();
             }
         }
     }
 }
 
-fn run_worker(receiver: mpsc::Receiver<Command>) {
+fn run_worker(receiver: mpsc::Receiver<Command>, application_id: String) {
     let mut enabled = true;
     let mut state = ActivityState::Idle;
     let mut client: Option<DiscordIpcClient> = None;
@@ -122,13 +155,13 @@ fn run_worker(receiver: mpsc::Receiver<Command>) {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
 
-        if !enabled || !application_id_is_configured() {
+        if !enabled {
             disconnect(&mut client);
             continue;
         }
 
         if client.is_none() {
-            let mut connection = DiscordIpcClient::new(DISCORD_APPLICATION_ID);
+            let mut connection = DiscordIpcClient::new(&application_id);
             if connection.connect().is_ok() {
                 client = Some(connection);
                 state_changed = true;
@@ -162,9 +195,12 @@ fn run_worker(receiver: mpsc::Receiver<Command>) {
     }
 }
 
-fn application_id_is_configured() -> bool {
-    !DISCORD_APPLICATION_ID.is_empty()
-        && DISCORD_APPLICATION_ID != "REPLACE_WITH_DISCORD_APPLICATION_ID"
+fn application_id() -> Option<String> {
+    std::env::var("TANLAUNCHER_DISCORD_APPLICATION_ID")
+        .ok()
+        .or_else(|| option_env!("TANLAUNCHER_DISCORD_APPLICATION_ID").map(str::to_string))
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 fn minecraft_version(version_id: &str) -> String {

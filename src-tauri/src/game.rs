@@ -19,9 +19,43 @@ use std::{
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+#[cfg(windows)]
+use tauri::Emitter;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[cfg(windows)]
+fn watch_windows_process(app: tauri::AppHandle, pid: u32) {
+    use windows::Win32::{
+        Foundation::{CloseHandle, WAIT_OBJECT_0},
+        System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE},
+    };
+
+    if let Err(error) = thread::Builder::new()
+        .name("htr-game-exit-watcher".into())
+        .spawn(move || {
+            let handle = match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
+                Ok(handle) => handle,
+                Err(error) => {
+                    eprintln!("Could not watch Minecraft process {pid}: {error}");
+                    return;
+                }
+            };
+            let wait_result = unsafe { WaitForSingleObject(handle, INFINITE) };
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            if wait_result == WAIT_OBJECT_0 {
+                if let Err(error) = app.emit("htr-game-exited", pid) {
+                    eprintln!("Could not report that Minecraft process {pid} exited: {error}");
+                }
+            }
+        })
+    {
+        eprintln!("Could not start the Minecraft exit watcher: {error}");
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1005,7 +1039,7 @@ fn launch_inner(
         stderr_log,
         "stderr",
         output_redactions,
-        app,
+        app.clone(),
         Some(startup_detected.clone()),
     ) {
         let _ = child.kill();
@@ -1043,6 +1077,8 @@ fn launch_inner(
             }
         }
         if Instant::now() >= startup_deadline {
+            let _ = child.kill();
+            let _ = child.wait();
             return Err(format!(
                 "Minecraft did not reach a stable startup state within 60 seconds. Check {} and {} for details.",
                 stdout_log_path.display(),
@@ -1062,6 +1098,8 @@ fn launch_inner(
     };
     tracked.retain(|_, child| child.try_wait().ok().flatten().is_none());
     tracked.insert(pid, child);
+    #[cfg(windows)]
+    watch_windows_process(app, pid);
     progress("Minecraft started", 100);
     Ok(pid)
 }

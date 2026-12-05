@@ -33,6 +33,8 @@ interface AppState {
   completeOnboarding: () => void;
   isLaunching: boolean;
   setIsLaunching: (launching: boolean) => void;
+  isGameRunning: boolean;
+  setIsGameRunning: (running: boolean) => void;
   launchCancelRequested: boolean;
   requestLaunchCancel: () => void;
   clearLaunchCancelRequest: () => void;
@@ -68,7 +70,8 @@ const defaultSettings: AppSettings = {
   },
   game: {
     javaPath: '',
-    defaultMemory: { min: 512, max: 4096 },
+    automaticMemory: true,
+    defaultMemory: { min: 512, max: 2048 },
     customJvmArgs: '',
     gameDirectory: '',
     performanceProfile: 'balanced',
@@ -157,6 +160,8 @@ export const useAppStore = create<AppState>()(
         set({ onboarding: { step: 'complete', completedSteps: ['welcome', 'account', 'version', 'texturePack', 'music', 'theme', 'finish'] } }),
       isLaunching: false,
       setIsLaunching: (launching) => set({ isLaunching: launching }),
+      isGameRunning: false,
+      setIsGameRunning: (running) => set({ isGameRunning: running }),
       launchCancelRequested: false,
       requestLaunchCancel: () => set({ launchCancelRequested: true }),
       clearLaunchCancelRequest: () => set({ launchCancelRequested: false }),
@@ -169,7 +174,7 @@ export const useAppStore = create<AppState>()(
     {
       name: 'tans-launcher-app',
       storage: createJSONStorage(() => localStorage),
-      version: 6,
+      version: 7,
       onRehydrateStorage: () => (_state, error) => {
         markStartupTask(
           'settings',
@@ -229,6 +234,8 @@ export const useAppStore = create<AppState>()(
             game: {
               ...defaultSettings.game,
               ...settings?.game,
+              automaticMemory:
+                settings?.game?.automaticMemory ?? (version >= 7),
               applyLauncherTheme: settings?.game?.applyLauncherTheme ?? defaultSettings.game.applyLauncherTheme,
             },
             window: {

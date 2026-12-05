@@ -24,6 +24,9 @@ public abstract class HudModule extends Module {
     private static final Identifier DEFAULT_FONT = Identifier.fromNamespaceAndPath("minecraft", "default");
     private static final Identifier UNIFORM_FONT = Identifier.fromNamespaceAndPath("minecraft", "uniform");
     private static final Identifier HTR_FONT = Identifier.fromNamespaceAndPath("tansclient", "inter");
+    private static final FontDescription DEFAULT_FONT_DESCRIPTION = new FontDescription.Resource(DEFAULT_FONT);
+    private static final FontDescription UNIFORM_FONT_DESCRIPTION = new FontDescription.Resource(UNIFORM_FONT);
+    private static final FontDescription HTR_FONT_DESCRIPTION = new FontDescription.Resource(HTR_FONT);
 
     private int x = 8;
     private int y = 8;
@@ -384,22 +387,20 @@ public abstract class HudModule extends Module {
             case INTER -> interTextCache;
             case DEFAULT -> defaultTextCache;
         };
-        Identifier font = fontIdentifier();
         return cache.computeIfAbsent(text, value -> Component.literal(value)
-                .withStyle(style -> style.withFont(new FontDescription.Resource(font)))
+                .withStyle(style -> style.withFont(fontDescription()))
                 .getVisualOrderText());
     }
 
     public final Component styledComponent(Component component) {
-        Identifier font = fontIdentifier();
-        return component.copy().withStyle(style -> style.withFont(new FontDescription.Resource(font)));
+        return component.copy().withStyle(style -> style.withFont(fontDescription()));
     }
 
-    private Identifier fontIdentifier() {
+    private FontDescription fontDescription() {
         return switch (fontStyle.value()) {
-            case UNIFORM -> UNIFORM_FONT;
-            case INTER -> HTR_FONT;
-            case DEFAULT -> DEFAULT_FONT;
+            case UNIFORM -> UNIFORM_FONT_DESCRIPTION;
+            case INTER -> HTR_FONT_DESCRIPTION;
+            case DEFAULT -> DEFAULT_FONT_DESCRIPTION;
         };
     }
 

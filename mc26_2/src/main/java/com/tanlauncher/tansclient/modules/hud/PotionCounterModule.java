@@ -13,11 +13,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 public final class PotionCounterModule extends HudModule {
     private final StringListSetting trackedTypes = addSetting(new StringListSetting(
@@ -34,6 +34,8 @@ public final class PotionCounterModule extends HudModule {
     private final List<PotionRow> rows = new ArrayList<>();
     private int cachedWidth = 84;
     private long nextUpdateAt;
+    private List<String> cachedFilterSource = List.of();
+    private List<String> cachedFilters = List.of();
 
     public PotionCounterModule() {
         super("potion-counter", "Potion Counter", "Counts drinkable and splash potions in your inventory.", false);
@@ -79,12 +81,10 @@ public final class PotionCounterModule extends HudModule {
             return;
         }
 
-        Map<String, Integer> counts = new HashMap<>();
+        Map<String, Integer> counts = new TreeMap<>();
         Map<String, String> labels = new HashMap<>();
         Map<String, Integer> colors = new HashMap<>();
-        List<String> filters = trackedTypes.value().stream()
-                .map(value -> value.toLowerCase(Locale.ROOT))
-                .toList();
+        List<String> filters = filters();
 
         for (int slot = 0; slot < client.player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = client.player.getInventory().getItem(slot);
@@ -113,13 +113,22 @@ public final class PotionCounterModule extends HudModule {
             }
         }
 
-        counts.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
-                .forEach(entry -> {
-                    String label = labels.get(entry.getKey()) + ": " + entry.getValue();
-                    rows.add(new PotionRow(label, colors.get(entry.getKey())));
-                    cachedWidth = Math.max(cachedWidth, client.font.width(label) + 23);
-                });
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            String label = labels.get(entry.getKey()) + ": " + entry.getValue();
+            rows.add(new PotionRow(label, colors.get(entry.getKey())));
+            cachedWidth = Math.max(cachedWidth, client.font.width(label) + 23);
+        }
+    }
+
+    private List<String> filters() {
+        List<String> source = trackedTypes.value();
+        if (!source.equals(cachedFilterSource)) {
+            cachedFilterSource = List.copyOf(source);
+            cachedFilters = cachedFilterSource.stream()
+                    .map(value -> value.toLowerCase(Locale.ROOT))
+                    .toList();
+        }
+        return cachedFilters;
     }
 
     private record PotionRow(String label, int color) {}

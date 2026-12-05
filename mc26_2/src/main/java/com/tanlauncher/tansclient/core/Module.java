@@ -21,6 +21,10 @@ public abstract class Module {
     private final boolean locked;
     private final Map<String, Setting<?>> settings = new LinkedHashMap<>();
     private final Map<String, ModuleKeybind> keybinds = new LinkedHashMap<>();
+    private final List<Setting<?>> mutableSettings = new ArrayList<>();
+    private final List<ModuleKeybind> mutableKeybinds = new ArrayList<>();
+    private final List<Setting<?>> settingView = Collections.unmodifiableList(mutableSettings);
+    private final List<ModuleKeybind> keybindView = Collections.unmodifiableList(mutableKeybinds);
     private boolean enabled;
     private boolean favorite;
 
@@ -63,6 +67,7 @@ public abstract class Module {
         if (settings.putIfAbsent(setting.id(), setting) != null) {
             throw new IllegalArgumentException("Duplicate setting id: " + setting.id());
         }
+        mutableSettings.add(setting);
         setting.setSection(setting.id().startsWith("hud-")
                 ? OptionSection.HUD
                 : setting instanceof ColorSetting ? OptionSection.COLORS : OptionSection.DISPLAY);
@@ -80,6 +85,7 @@ public abstract class Module {
         if (keybinds.putIfAbsent(keybind.id(), keybind) != null) {
             throw new IllegalArgumentException("Duplicate module keybind id: " + keybind.id());
         }
+        mutableKeybinds.add(keybind);
     }
 
     public final String id() {
@@ -123,7 +129,7 @@ public abstract class Module {
     }
 
     public final List<Setting<?>> settings() {
-        return Collections.unmodifiableList(new ArrayList<>(settings.values()));
+        return settingView;
     }
 
     public final Setting<?> setting(String settingId) {
@@ -131,7 +137,7 @@ public abstract class Module {
     }
 
     public final List<ModuleKeybind> keybinds() {
-        return List.copyOf(keybinds.values());
+        return keybindView;
     }
 
     public final void setEnabled(boolean enabled) {
@@ -162,4 +168,5 @@ public abstract class Module {
     protected void onEnable() {}
 
     protected void onDisable() {}
+
 }

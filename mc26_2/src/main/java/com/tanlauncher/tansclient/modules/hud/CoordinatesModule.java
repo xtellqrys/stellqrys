@@ -6,6 +6,7 @@ import com.tanlauncher.tansclient.setting.BooleanSetting;
 import com.tanlauncher.tansclient.setting.ColorSetting;
 import com.tanlauncher.tansclient.setting.EnumSetting;
 import com.tanlauncher.tansclient.setting.NumberSetting;
+import com.tanlauncher.tansclient.util.PerformanceFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -32,7 +33,16 @@ public final class CoordinatesModule extends HudModule {
     private List<String> cachedLines = List.of("X: 0 Y: 0 Z: 0");
     private String cachedHorizontal = "X: 0 Y: 0 Z: 0";
     private int cachedWidth = 72;
+    private int cachedVerticalWidth = 72;
     private long nextUpdateAt;
+    private double cachedX = Double.NaN;
+    private double cachedY = Double.NaN;
+    private double cachedZ = Double.NaN;
+    private int cachedDecimals = -1;
+    private String cachedFacing = "";
+    private String cachedBiome = "";
+    private boolean cachedShowFacing;
+    private boolean cachedShowBiome;
 
     public CoordinatesModule() {
         super("coordinates", "Coordinates", "Displays position, facing, and optional biome.", false);
@@ -41,7 +51,7 @@ public final class CoordinatesModule extends HudModule {
     @Override
     protected int contentWidth(Minecraft client) {
         updateText(client);
-        return (orientation.value() == Orientation.HORIZONTAL ? cachedWidth : widestLine(client)) + 8;
+        return (orientation.value() == Orientation.HORIZONTAL ? cachedWidth : cachedVerticalWidth) + 8;
     }
 
     @Override
@@ -53,7 +63,10 @@ public final class CoordinatesModule extends HudModule {
     @Override
     protected void renderContent(Minecraft client, GuiGraphicsExtractor graphics, float tickDelta) {
         updateText(client);
-        HudDrawing.background(this, graphics, contentWidth(client), contentHeight(client), background.value());
+        int contentWidth = (orientation.value() == Orientation.HORIZONTAL ? cachedWidth : cachedVerticalWidth) + 8;
+        int contentHeight = (orientation.value() == Orientation.HORIZONTAL ? 1 : cachedLines.size())
+                * (client.font.lineHeight + 2) + 4;
+        HudDrawing.background(this, graphics, contentWidth, contentHeight, background.value());
         int y = 2;
         if (orientation.value() == Orientation.HORIZONTAL) {
             HudDrawing.drawText(this, client, graphics, cachedHorizontal, 4, y, color.value(), false);
@@ -75,24 +88,54 @@ public final class CoordinatesModule extends HudModule {
             cachedLines = List.of("Waiting for world");
             cachedHorizontal = "Waiting for world";
             cachedWidth = client.font.width(cachedHorizontal);
+            cachedVerticalWidth = cachedWidth;
+            cachedX = Double.NaN;
+            cachedY = Double.NaN;
+            cachedZ = Double.NaN;
             return;
         }
 
         int precision = decimals.value().intValue();
-        String format = "%." + precision + "f";
-        List<String> lines = new ArrayList<>();
-        lines.add(String.format(Locale.ROOT, "X: " + format, client.player.getX()));
-        lines.add(String.format(Locale.ROOT, "Y: " + format, client.player.getY()));
-        lines.add(String.format(Locale.ROOT, "Z: " + format, client.player.getZ()));
-        if (showFacing.value()) {
-            lines.add("Facing: " + client.player.getDirection().getName());
+        double x = client.player.getX();
+        double y = client.player.getY();
+        double z = client.player.getZ();
+        String facing = showFacing.value() ? client.player.getDirection().getName() : "";
+        String biome = showBiome.value()
+                ? client.level.getBiome(client.player.blockPosition()).getRegisteredName()
+                : "";
+        if (sameCoordinate(x, cachedX, precision)
+                && sameCoordinate(y, cachedY, precision)
+                && sameCoordinate(z, cachedZ, precision)
+                && precision == cachedDecimals
+                && facing.equals(cachedFacing)
+                && biome.equals(cachedBiome)
+                && showFacing.value() == cachedShowFacing
+                && showBiome.value() == cachedShowBiome) {
+            return;
         }
-        if (showBiome.value()) {
-            lines.add("Biome: " + client.level.getBiome(client.player.blockPosition()).getRegisteredName());
+        cachedX = x;
+        cachedY = y;
+        cachedZ = z;
+        cachedDecimals = precision;
+        cachedFacing = facing;
+        cachedBiome = biome;
+        cachedShowFacing = showFacing.value();
+        cachedShowBiome = showBiome.value();
+
+        List<String> lines = new ArrayList<>(5);
+        lines.add("X: " + PerformanceFormatting.coordinate(x, precision));
+        lines.add("Y: " + PerformanceFormatting.coordinate(y, precision));
+        lines.add("Z: " + PerformanceFormatting.coordinate(z, precision));
+        if (cachedShowFacing) {
+            lines.add("Facing: " + cachedFacing);
+        }
+        if (cachedShowBiome) {
+            lines.add("Biome: " + cachedBiome);
         }
         cachedLines = List.copyOf(lines);
         cachedHorizontal = String.join("  ", lines);
         cachedWidth = client.font.width(cachedHorizontal);
+        cachedVerticalWidth = widestLine(client);
     }
 
     private int widestLine(Minecraft client) {
@@ -101,6 +144,14 @@ public final class CoordinatesModule extends HudModule {
             width = Math.max(width, client.font.width(line));
         }
         return width;
+    }
+
+    private static boolean sameCoordinate(double first, double second, int precision) {
+        if (Double.isNaN(second)) {
+            return false;
+        }
+        double scale = Math.pow(10.0, precision);
+        return Math.round(first * scale) == Math.round(second * scale);
     }
 
     private enum Orientation {

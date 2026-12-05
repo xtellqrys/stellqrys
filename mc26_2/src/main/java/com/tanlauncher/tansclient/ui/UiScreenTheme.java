@@ -16,6 +16,7 @@ public final class UiScreenTheme {
     private static long renderFrame;
     private static long blurredFrame = -1;
     private static boolean blurFailureLogged;
+    private static boolean blurUnavailable;
 
     public static void beginFrame() {
         renderFrame++;
@@ -88,7 +89,7 @@ public final class UiScreenTheme {
     }
 
     private static void blurBackgroundIfEnabled(GuiGraphicsExtractor graphics) {
-        if (!UiTheme.BLUR_ENABLED || !TansClient.preferences().vanillaUiBlurEnabled().value()
+        if (blurUnavailable || !UiTheme.BLUR_ENABLED || !TansClient.preferences().vanillaUiBlurEnabled().value()
                 || !claimBlurForCurrentFrame()) {
             return;
         }
@@ -98,6 +99,7 @@ public final class UiScreenTheme {
             if (!blurFailureLogged) {
                 LOGGER.warn("Screen blur was unavailable for this frame; rendering without blur.", error);
                 blurFailureLogged = true;
+                blurUnavailable = true;
             }
         }
     }

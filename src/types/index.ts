@@ -81,10 +81,26 @@ export interface GameProfile {
   };
   playtimeSeconds?: number;
   resourcePacks: string[];
+  performancePack?: {
+    enabled: boolean;
+    mods: Record<PerformancePackModKey, boolean>;
+  };
   isDefault: boolean;
   createdAt: number;
   updatedAt: number;
 }
+
+export const PERFORMANCE_PACK_MOD_KEYS = [
+  'sodium',
+  'iris',
+  'entity-culling',
+  'ferrite-core',
+  'lithium',
+  'immediately-fast',
+  'cloth-config',
+] as const;
+
+export type PerformancePackModKey = typeof PERFORMANCE_PACK_MOD_KEYS[number];
 
 export interface TexturePack {
   id: string;
@@ -161,6 +177,7 @@ export interface AppSettings {
   };
   game: {
     javaPath: string;
+    automaticMemory: boolean;
     defaultMemory: { min: number; max: number };
     customJvmArgs: string;
     gameDirectory: string;
