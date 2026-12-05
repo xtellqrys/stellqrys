@@ -510,7 +510,7 @@ interface ModInstallConfirmation {
   onConfirm: () => void;
 }
 
-function ModsManager({ view }: { view: ModsView }) {
+function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: boolean }) {
   const { settings, addLog, setActiveTab } = useAppStore();
   const {
     selectedVersionId: storedSelectedVersionId,
@@ -1778,8 +1778,8 @@ function ModsManager({ view }: { view: ModsView }) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+    <div className={embedded ? 'space-y-4' : 'max-w-6xl mx-auto space-y-6 animate-in'}>
+      {!embedded && <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
         <div className="min-w-0">
           <h1 className="text-heading font-semibold">{view === 'find' ? 'Find Mods' : 'Mods'}</h1>
           <p className="mt-1 text-caption text-text-muted">
@@ -1801,12 +1801,12 @@ function ModsManager({ view }: { view: ModsView }) {
               <span className="badge-primary px-3 py-2">Installed · {installedMods.length}</span>
             </>
           ) : (
-            <button type="button" onClick={() => setActiveTab('mods')} className="btn-secondary">
+            <button type="button" onClick={() => setActiveTab('profiles')} className="btn-secondary">
               Installed · {installedMods.length}
             </button>
           )}
         </div>
-      </header>
+      </header>}
 
       {view === 'find' && enabledModCount > 0 && selectedVersionId && !selectedIsFabric && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
@@ -2948,8 +2948,8 @@ function ModsManager({ view }: { view: ModsView }) {
   );
 }
 
-export function ModsScreen() {
-  return <ModsManager view="installed" />;
+export function ModsScreen({ embedded = false }: { embedded?: boolean }) {
+  return <ModsManager view="installed" embedded={embedded} />;
 }
 
 export function FindModsScreen() {

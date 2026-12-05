@@ -38,8 +38,6 @@ const screens = {
   profiles: lazy(() => import('../screens/ProfilesScreen').then((module) => ({ default: module.ProfilesScreen }))),
   settings: lazy(() => import('../screens/SettingsScreen').then((module) => ({ default: module.SettingsScreen }))),
   accounts: lazy(() => import('../screens/ProfilesScreen').then((module) => ({ default: module.ProfilesScreen }))),
-  textures: lazy(() => import('../screens/TexturesScreen').then((module) => ({ default: module.TexturesScreen }))),
-  mods: lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.ModsScreen }))),
   'find-mods': lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.FindModsScreen }))),
   stats: lazy(() => import('../screens/StatsScreen').then((module) => ({ default: module.StatsScreen }))),
   skins: lazy(() => import('../screens/SkinsScreen').then((module) => ({ default: module.SkinsScreen }))),

@@ -5,10 +5,12 @@ import { Plus, Save, X } from 'lucide-react';
 import { useAccountStore } from '../stores/appStore';
 import { useAppStore } from '../stores/appStore';
 import { AccountsScreen } from './AccountsScreen';
+import { ModsScreen } from './ModsScreen';
+import { TexturesScreen } from './TexturesScreen';
 import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { openLatestLog, openGameFolder, getLatestCrashReport, showMessage, openExternal } from '../tauri-commands';
+import { openLatestLog, openGameFolder, getLatestCrashReport, showMessage } from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
@@ -339,17 +341,13 @@ export function ProfilesScreen() {
             </div>
           )}
           {detailTab === 'mods' && (
-            <div className="mt-4 space-y-3">
-              <p className="text-caption text-text-muted">Managed mods and performance toggles for this profile.</p>
-              <button type="button" className="btn-secondary" onClick={() => setActiveTab('mods')}>Open Mods page</button>
-              <button type="button" className="btn-secondary" onClick={() => setActiveTab('find-mods')}>Browse Modrinth / CurseForge</button>
+            <div className="mt-4">
+              <ModsScreen embedded />
             </div>
           )}
           {detailTab === 'textures' && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <p className="text-caption text-text-muted">Resource packs for this profile.</p>
-              <button type="button" className="btn-secondary" onClick={() => setActiveTab('textures')}>Manage textures</button>
-              <button type="button" className="btn-secondary" onClick={() => void openExternal('https://packsmc.com/')}>Browse packsmc.com</button>
+            <div className="mt-4">
+              <TexturesScreen embedded />
             </div>
           )}
           {detailTab === 'settings' && (

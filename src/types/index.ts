@@ -239,7 +239,7 @@ export interface DiagnosticData {
 }
 
 // [ADDED] Mods is a first-class navigation destination.
-export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'stats' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
+export type TabId = 'play' | 'profiles' | 'accounts' | 'find-mods' | 'stats' | 'skins' | 'news' | 'settings' | 'about';
 
 export interface OnboardingState {
   step: 'welcome' | 'account' | 'version' | 'texturePack' | 'theme' | 'finish' | 'complete';

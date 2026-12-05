@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, FolderOpen, Image, Loader2, RefreshCw } from 'lucide-react';
 import { useAppStore, useProfileStore } from '../stores/appStore';
+import { getMinecraftVersion, getVersionedGameDirectory } from '../lib/htrVersions';
 import {
   copyTexturePackToGameDir,
   downloadTexturePackFromUrl,
@@ -15,7 +16,7 @@ import {
   type InstalledResourcePack,
 } from '../tauri-commands';
 
-export function TexturesScreen() {
+export function TexturesScreen({ embedded = false }: { embedded?: boolean }) {
   const { settings, addLog, updateSettings } = useAppStore();
   const { profiles, activeProfileId, updateProfile } = useProfileStore();
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
@@ -44,7 +45,10 @@ export function TexturesScreen() {
     let cancelled = false;
     const resolveDirectory = async () => {
       try {
-        const directory = activeProfile?.gameDir || settings.game.gameDirectory || await getMinecraftDirectory();
+        const baseDirectory = activeProfile?.gameDir || settings.game.gameDirectory || await getMinecraftDirectory();
+        const directory = activeProfile
+          ? getVersionedGameDirectory(baseDirectory, getMinecraftVersion(activeProfile.versionId))
+          : baseDirectory;
         if (cancelled) return;
         setGameDir(directory);
         await refreshPacks(directory);
@@ -133,16 +137,18 @@ export function TexturesScreen() {
 
   // [ADDED] Pack files and enabled state are kept in the selected Minecraft instance.
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-heading font-semibold">Textures</h1>
-          <p className="text-body text-text-muted">Install and enable Minecraft resource packs.</p>
+    <div className={embedded ? 'space-y-4' : 'max-w-5xl mx-auto space-y-6 animate-in'}>
+      {!embedded && (
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-heading font-semibold">Textures</h1>
+            <p className="text-body text-text-muted">Install and enable Minecraft resource packs.</p>
+          </div>
+          <button onClick={() => void refreshPacks(gameDir)} disabled={!gameDir || isLoading} className="btn-secondary btn-icon" aria-label="Refresh resource packs">
+            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          </button>
         </div>
-        <button onClick={() => void refreshPacks(gameDir)} disabled={!gameDir || isLoading} className="btn-secondary btn-icon" aria-label="Refresh resource packs">
-          {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-        </button>
-      </div>
+      )}
 
       <section className="card-elevated p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">

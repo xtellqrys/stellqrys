@@ -227,8 +227,7 @@ export function TopBar() {
       <nav className="topbar-primary-nav drag-region no-drag" aria-label="Launcher">
         {primaryNavigation.map(({ id, label, icon: Icon }) => {
           const selected = activeTab === id
-            || (id === 'profiles' && activeTab === 'accounts')
-            || (id === 'find-mods' && activeTab === 'mods');
+            || (id === 'profiles' && activeTab === 'accounts');
           return (
             <button
               type="button"
