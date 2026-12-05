@@ -105,6 +105,9 @@ Sodium, Iris, Entity Culling, FerriteCore, Lithium, ImmediatelyFast, and Cloth C
 are downloaded from Modrinth and are not bundled in launcher/client artifacts. Each
 project retains its own license and terms. Review current licenses before redistribution
 outside the launcher-managed download flow.
+Mod Menu is optional and resolved from Modrinth at launch when enabled. It is not bundled
+in launcher artifacts. The Mod Menu project is MIT licensed; keep its upstream MIT notice
+and copyright if redistributed separately.
 
 Attribution requirement
 =======================

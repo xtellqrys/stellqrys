@@ -17,6 +17,7 @@ import {
   getHtrFabricProfileId,
   getMinecraftVersion,
   getVersionedGameDirectory,
+  isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import {
@@ -91,6 +92,7 @@ export function ProfilesScreen() {
     resolutionHeight: 0,
     resourcePacks: [] as string[],
     performancePack: getPerformancePackSettings(),
+    modMenu: false,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -108,6 +110,7 @@ export function ProfilesScreen() {
           : undefined,
         resourcePacks: formData.resourcePacks,
         performancePack: formData.performancePack,
+        modMenu: formData.modMenu,
       });
       setEditingProfile(null);
     } else {
@@ -123,6 +126,7 @@ export function ProfilesScreen() {
           : undefined,
         resourcePacks: formData.resourcePacks,
         performancePack: formData.performancePack,
+        modMenu: formData.modMenu,
         isDefault: false,
       });
     }
@@ -144,6 +148,7 @@ export function ProfilesScreen() {
       resolutionHeight: profile.resolution?.height || 0,
       resourcePacks: profile.resourcePacks,
       performancePack: getPerformancePackSettings(profile),
+      modMenu: profile.modMenu === true,
     });
     setShowCreateModal(true);
   };
@@ -165,6 +170,7 @@ export function ProfilesScreen() {
       resolution: profile.resolution ? { ...profile.resolution } : undefined,
       resourcePacks: profile.resourcePacks,
       performancePack: getPerformancePackSettings(profile),
+      modMenu: profile.modMenu === true,
       isDefault: false,
     });
   };
@@ -182,6 +188,7 @@ export function ProfilesScreen() {
       resolutionHeight: 0,
       resourcePacks: [],
       performancePack: getPerformancePackSettings(),
+      modMenu: false,
     });
   };
 
@@ -608,11 +615,17 @@ export function ProfilesScreen() {
               <p className="mt-1 text-caption text-text-muted">
                 Minecraft {getMinecraftVersion(detailProfile.versionId)} · Fabric · HTR Client
               </p>
+              {isUnsupportedSavedProfile(detailProfile.versionId) && (
+                <p className="mt-2 text-caption text-warning" role="status">
+                  Unsupported in this version. This saved profile is kept unchanged and cannot be launched.
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 className="btn-primary"
+                disabled={isUnsupportedSavedProfile(detailProfile.versionId)}
                 onClick={() => {
                   setActiveProfile(detailProfile.id);
                   setActiveTab('play');
@@ -811,6 +824,25 @@ export function ProfilesScreen() {
                       </span>
                     </label>
                   ))}
+                </div>
+              </section>
+
+              <section className="space-y-2 rounded-lg border border-border p-4" aria-labelledby="profile-mod-menu-heading">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 id="profile-mod-menu-heading" className="font-medium">Mod Menu</h3>
+                    <p className="mt-1 text-caption text-text-muted">
+                      Optional external Mod Menu integration for Minecraft 1.21.11. Off uses the built-in HTR Mods screen.
+                    </p>
+                  </div>
+                  <label className="flex shrink-0 items-center gap-2 text-caption">
+                    <input
+                      type="checkbox"
+                      checked={formData.modMenu}
+                      onChange={(event) => setFormData({ ...formData, modMenu: event.target.checked })}
+                    />
+                    Enable
+                  </label>
                 </div>
               </section>
 

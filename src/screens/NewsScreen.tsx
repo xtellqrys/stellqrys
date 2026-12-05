@@ -30,11 +30,8 @@ export function NewsScreen() {
           <li>Mod installation dialogs now size their scrollable content to fit the available screen height.</li>
           <li>In-game background images can be uploaded and removed from the image library, and HTR settings keep the game visible behind the theme.</li>
           <li>Module hover rendering avoids per-frame boxed hover-state allocations, and particle overrides are refreshed once per tick.</li>
-          <li>Minecraft 26.2 now has its own Fabric client build alongside the preserved 1.21.11 build.</li>
-          <li>Profiles use version-specific game folders, so 26.2 mods stay separate from the Default 1.21.11 mods.</li>
           <li>The Mods page follows the active profile and filters Modrinth and CurseForge results for its Minecraft version.</li>
-          <li>Updated 26.2 menus, fonts, and loading behavior, and fixed crashes in the Mods and keybind screens.</li>
-          <li>Improved both HTR client versions with visible title icons, consistent accent buttons, readable keybind names, and a smaller pause-menu watermark.</li>
+          <li>Improved the HTR 1.21.11 client with visible title icons, consistent accent buttons, readable keybind names, and a smaller pause-menu watermark.</li>
         </ul>
       </section>
       <LauncherNews feedUrl={settings.newsFeedUrl} maxItems={12} />

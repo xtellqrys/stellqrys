@@ -583,9 +583,9 @@ function ModsManager({ view }: { view: ModsView }) {
   const lastSearchKeyRef = useRef('');
   const enabledModCount = installedMods.filter((mod) => mod.enabled).length;
   const selectedIsFabric = selectedVersionId?.startsWith('fabric-loader-') || false;
-  const fabricInstallLabel = mcVersion === '26.2'
-    ? selectedIsFabric ? 'Fabric Loader Installed · 26.2' : 'Download Fabric Loader for 26.2'
-    : selectedIsFabric ? 'Fabric Installed' : 'Install Fabric';
+  const fabricInstallLabel = selectedIsFabric
+    ? 'Fabric Installed · 1.21.11'
+    : 'Install Fabric for 1.21.11';
   const activeLoader = getProfileLoader(selectedVersionId || '');
   const selectedLoader = activeLoader === 'vanilla' ? 'fabric' : activeLoader;
   const performancePack = getPerformancePackSettings(activeProfile);
@@ -1816,7 +1816,7 @@ function ModsManager({ view }: { view: ModsView }) {
           <button onClick={() => void installFabric()} disabled={installing !== null} className="btn-secondary shrink-0">
             {installing === 'fabric'
               ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              : mcVersion === '26.2' ? <Download className="mr-2 h-4 w-4" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+              : <ShieldCheck className="mr-2 h-4 w-4" />}
             {fabricInstallLabel}
           </button>
         </div>
@@ -2021,11 +2021,11 @@ function ModsManager({ view }: { view: ModsView }) {
             onClick={() => void installFabric()}
             disabled={!gameDir || !selectedVersionId || selectedIsFabric || installing !== null || togglingMod !== null || uninstallingMod !== null}
             className="btn-secondary ml-auto"
-            aria-label={mcVersion === '26.2' ? 'Download Fabric Loader for Minecraft 26.2' : fabricInstallLabel}
+            aria-label={fabricInstallLabel}
           >
             {installing === 'fabric'
               ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              : mcVersion === '26.2' ? <Download className="mr-2 h-4 w-4" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+              : <ShieldCheck className="mr-2 h-4 w-4" />}
             {fabricInstallLabel}
           </button>
         </div>

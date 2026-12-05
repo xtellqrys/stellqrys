@@ -25,6 +25,8 @@ pub mod texture;
 pub mod theme_pack;
 pub mod updater;
 
+pub const SUPPORTED_MINECRAFT_VERSIONS: &[&str] = &["1.21.11"];
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Account {

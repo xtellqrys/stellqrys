@@ -375,7 +375,7 @@ export function OnboardingOverlay() {
                         type="search"
                         value={versionSearch}
                         onChange={(event) => setVersionSearch(event.target.value)}
-                        placeholder="Search 1.21.11 or 26.2"
+                        placeholder="Search 1.21.11"
                         aria-label="Search supported Minecraft releases"
                         className="input pl-9"
                       />

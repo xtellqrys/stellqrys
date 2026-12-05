@@ -4,11 +4,11 @@ export async function visualMockInvoke<T>(
 ): Promise<T> {
   const valueByCommand: Record<string, unknown> = {
     fetch_version_manifest: {
-      latest: { release: '26.2', snapshot: '26.2' },
+      latest: { release: '1.21.11', snapshot: '1.21.11' },
       versions: [],
     },
     get_minecraft_directory: 'C:\\VisualCheck\\Minecraft',
-    list_local_versions: ['fabric-loader-0.20.1-1.21.11', 'fabric-loader-0.20.1-26.2'],
+    list_local_versions: ['fabric-loader-0.20.1-1.21.11'],
     list_downloads: [],
     list_installed_mods: [],
     list_resource_packs: [],

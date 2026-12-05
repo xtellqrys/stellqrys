@@ -23,6 +23,7 @@ import {
   getMinecraftVersion,
   getSupportedHtrVersion,
   getVersionedGameDirectory,
+  isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
@@ -229,7 +230,7 @@ export function PlayScreen() {
     if (!getSupportedHtrVersion(versionId)) {
       showMessage({
         title: 'Unsupported Fabric Profile',
-        message: 'Choose a Fabric Loader profile for Minecraft 1.21.11 or 26.2.',
+        message: 'Choose a Fabric Loader profile for Minecraft 1.21.11.',
         kind: 'warning',
       });
       return;
@@ -302,7 +303,9 @@ export function PlayScreen() {
     if (!getSupportedHtrVersion(selectedVersionId)) {
       showMessage({
         title: 'Fabric Profile Required',
-        message: 'Select a Fabric Loader profile for Minecraft 1.21.11 or 26.2 before launching.',
+        message: isUnsupportedSavedProfile(selectedVersionId)
+          ? 'This profile uses an unsupported Minecraft version. It was kept unchanged and cannot be launched.'
+          : 'Select a Fabric Loader profile for Minecraft 1.21.11 before launching.',
         kind: 'warning',
       });
       return;
@@ -446,6 +449,7 @@ export function PlayScreen() {
         resourcePacks: enabledPacks.map(p => p.path),
         htrTheme,
         applyLauncherTheme: settings.game.applyLauncherTheme,
+        modMenu: activeProfile?.modMenu === true,
         offlineSkinVariant: accountForLaunch.type === 'offline' && accountForLaunch.localSkin
           ? accountForLaunch.localSkin.variant
           : undefined,
@@ -1125,7 +1129,7 @@ export function PlayScreen() {
                       </div>
                     ) : (
                       <p className="py-2 text-caption text-text-subtle">
-                        No compatible Fabric profiles are installed. Use a recommended profile above to set up Minecraft 1.21.11 or 26.2.
+                        No compatible Fabric profiles are installed. Use the recommended profile above to set up Minecraft 1.21.11.
                       </p>
                     )}
                 </div>

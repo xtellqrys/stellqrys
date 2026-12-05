@@ -289,6 +289,7 @@ async fn launch_game(
     htr_theme: htr_client::HtrThemeConfig,
     apply_launcher_theme: bool,
     offline_skin_variant: Option<String>,
+    mod_menu: bool,
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
@@ -373,6 +374,16 @@ async fn launch_game(
             }
             report_progress("Installing Fabric API", 5);
             fabric::install_api(&game_dir, htr_version.minecraft_version)?;
+            if mod_menu {
+                report_progress("Resolving Mod Menu", 5);
+                fabric::install_mod_menu(
+                    &game_dir,
+                    htr_version.minecraft_version,
+                    &htr_version.loader_version,
+                )?;
+            } else {
+                fabric::remove_mod_menu(&game_dir)?;
+            }
             report_progress("Preparing the HTR Client mod", 5);
             htr_client::install_overlay(&game_dir, &version_id)?;
             htr_client::write_launcher_config(

@@ -93,6 +93,7 @@ export interface GameProfile {
     enabled: boolean;
     mods: Record<PerformancePackModKey, boolean>;
   };
+  modMenu?: boolean;
   isDefault: boolean;
   createdAt: number;
   updatedAt: number;

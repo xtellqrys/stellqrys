@@ -1,6 +1,5 @@
 export const HTR_CLIENT_VERSIONS = [
   { minecraftVersion: '1.21.11', loaderVersion: '0.20.1', javaVersion: 21 },
-  { minecraftVersion: '26.2', loaderVersion: '0.20.1', javaVersion: 25 },
 ] as const;
 
 export function getHtrFabricProfileId(minecraftVersion: string): string | undefined {
@@ -54,6 +53,11 @@ export function getSupportedHtrVersion(versionId: string) {
     versionAtLeast(loaderVersion, version.loaderVersion)
   ));
   return supportedVersion ? { ...supportedVersion, loaderVersion } : undefined;
+}
+
+export function isUnsupportedSavedProfile(profileVersionId: string): boolean {
+  const minecraftVersion = getMinecraftVersion(profileVersionId);
+  return !HTR_CLIENT_VERSIONS.some((version) => version.minecraftVersion === minecraftVersion);
 }
 
 function versionAtLeast(actual: string, minimum: string): boolean {

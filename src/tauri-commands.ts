@@ -98,6 +98,7 @@ export async function launchGame(options: {
   htrTheme: HtrThemeConfig;
   applyLauncherTheme: boolean;
   offlineSkinVariant?: 'classic' | 'slim';
+  modMenu?: boolean;
 }): Promise<{ success: boolean; pid?: number; error?: string }> {
   return invokeNative('launch_game', options);
 }
