@@ -688,12 +688,7 @@ async fn open_latest_log(game_dir: String, app: tauri::AppHandle) -> Result<(), 
     require_access(&app)?;
     run_blocking(move || {
         let game_dir = std::path::Path::new(&game_dir);
-        let launcher_log = game_dir.join("logs").join("tanlauncher-launch.stdout.log");
-        let latest_log = if launcher_log.is_file() {
-            launcher_log
-        } else {
-            game_paths::latest_log_path(game_dir)
-        };
+        let latest_log = game_paths::latest_log_path(game_dir);
         if !latest_log.is_file() {
             return Err("Minecraft has not created a latest.log file in this profile yet.".into());
         }

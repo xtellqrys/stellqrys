@@ -25,7 +25,6 @@ import {
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
-import { getPerformancePackSettings, performancePackSelections } from '../lib/performancePack';
 import {
   authenticateOffline,
   authenticateMicrosoft,
@@ -44,7 +43,6 @@ import {
   ensureJava21,
   getMinecraftReleaseArt,
   isMinecraftRunning,
-  installPerformancePack,
   showMessage,
   stopMinecraftGame,
 } from '../tauri-commands';
@@ -104,7 +102,6 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [skippableLaunchMod, setSkippableLaunchMod] = useState<{ key: string; name: string } | null>(null);
   const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
@@ -359,7 +356,6 @@ export function PlayScreen() {
     const launchId = crypto.randomUUID();
     launchIdRef.current = launchId;
     launchProgressMaxRef.current = 0;
-    setSkippableLaunchMod(null);
     setIsLaunching(true);
     setLaunchError(null);
     clearLaunchCancelRequest();
@@ -416,41 +412,6 @@ export function PlayScreen() {
         ...getPerformanceJvmArgs(settings.game.performanceProfile, userJvmArgs),
       ];
       const memory = activeProfile?.memory || settings.game.defaultMemory;
-
-      const performancePack = getPerformancePackSettings(activeProfile);
-      if (performancePack.enabled && supportedHtrVersion) {
-        const stageStarted = performance.now();
-        setMonotonicLaunchProgress('Resolving Performance Pack...', 12);
-        addLog({
-          level: 'info',
-          message: 'Launch stage: resolving Performance Pack',
-          context: { elapsedMs: 0, modCount: performancePackSelections(performancePack).length },
-        });
-        const packResults = await waitForLaunchOperation(
-          installPerformancePack(
-            gameDir,
-            supportedHtrVersion.minecraftVersion,
-            supportedHtrVersion.loaderVersion,
-            performancePackSelections(performancePack),
-            launchId,
-          ),
-          300_000,
-          'Performance Pack resolution timed out. Cancel and retry, or use Safe mode.',
-        );
-        const failedMod = packResults.find((result) =>
-          result.status === 'failed' || result.status === 'skipped',
-        );
-        if (failedMod) {
-          setSkippableLaunchMod({ key: failedMod.key, name: failedMod.name });
-          throw new Error(`Performance mod "${failedMod.name}" failed to resolve or verify.`);
-        }
-        throwIfLaunchCancelled();
-        addLog({
-          level: 'info',
-          message: 'Launch stage: Performance Pack resolved',
-          context: { elapsedMs: Math.round(performance.now() - stageStarted) },
-        });
-      }
 
       throwIfLaunchCancelled();
       const htrTheme = createHtrThemeConfig(
@@ -1480,28 +1441,6 @@ export function PlayScreen() {
                   <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
                     Retry
                   </button>
-                  {skippableLaunchMod && activeProfile && (
-                    <button
-                      type="button"
-                      className="btn-secondary px-3 py-1.5 text-caption"
-                      onClick={() => {
-                        updateProfile(activeProfile.id, {
-                          performancePack: {
-                            ...getPerformancePackSettings(activeProfile),
-                            mods: {
-                              ...getPerformancePackSettings(activeProfile).mods,
-                              [skippableLaunchMod.key]: false,
-                            },
-                          },
-                        });
-                        setSkippableLaunchMod(null);
-                        setLaunchError(null);
-                        void handleLaunch();
-                      }}
-                    >
-                      Skip {skippableLaunchMod.name} and continue
-                    </button>
-                  )}
                   <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
                     Close
                   </button>
