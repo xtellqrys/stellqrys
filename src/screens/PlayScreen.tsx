@@ -550,6 +550,7 @@ export function PlayScreen() {
       if (useAppStore.getState().launchCancelRequested || message.toLowerCase().includes('launch cancelled')) {
         addLog({ level: 'info', message: 'Game launch cancelled' });
       } else {
+        setLaunchErrorStage(launchProgress?.stage || launchErrorStage);
         setLaunchError(message);
         addLog({ level: 'error', message: `Launch failed: ${message}`, context: { error: message } });
         setLaunchLogExpanded(true);
@@ -817,6 +818,28 @@ export function PlayScreen() {
 
   return (
     <div className="play-screen max-w-7xl mx-auto space-y-5 animate-in">
+      {launchError && createPortal(
+        <div className="launch-experience-overlay" role="alert" aria-live="assertive">
+          <div className="launch-experience-card">
+            <p className="launch-experience-brand">.GG/HTRDX</p>
+            <h2 className="launch-experience-title">Launch failed</h2>
+            <p className="launch-experience-stage">{launchErrorStage}</p>
+            <p className="max-w-md break-words text-caption text-text-muted">{launchError}</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
+                Retry
+              </button>
+              <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleCopyFailureDiagnostics()}>
+                Copy details
+              </button>
+              <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
       {isLaunching && launchProgress && createPortal(
         <div className="launch-experience-overlay" role="status" aria-live="polite">
           <div className="launch-experience-card">
@@ -1476,31 +1499,6 @@ export function PlayScreen() {
                   aria-valuenow={launchProgress.progress}
                 >
                   <div className="launch-progress-fill h-full" style={{ width: `${launchProgress.progress}%` }} />
-                </div>
-              </div>
-            )}
-            {launchError && (
-              <div className="rounded-md border border-danger/50 bg-danger-muted p-3" role="alert">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-text">Launch failed - {launchErrorStage}</p>
-                    <p className="mt-1 break-words text-caption text-text-muted">{launchError}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => setLaunchLogExpanded(true)}>
-                    View logs
-                  </button>
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleCopyFailureDiagnostics()}>
-                    Copy details
-                  </button>
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
-                    Retry
-                  </button>
-                  <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
-                    Close
-                  </button>
                 </div>
               </div>
             )}

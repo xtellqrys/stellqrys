@@ -536,7 +536,7 @@ async fn launch_game(
     let emitter = event_emitter(&app);
     let launch_result = run_blocking(move || {
         let mut report_progress = |stage: &str, progress: u8| {
-            let monotonic = progress.max(82);
+            let monotonic = progress;
             emit_launch_progress(
                 &app_for_closure,
                 &launch_progress,
