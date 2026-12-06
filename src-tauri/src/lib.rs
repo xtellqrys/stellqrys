@@ -168,6 +168,16 @@ fn append_launch_log(launch_id: &str, stage: &str, outcome: &str) {
     eprintln!("{}", line.trim_end());
 }
 
+#[tauri::command]
+fn write_launcher_launch_log(
+    launch_id: String,
+    stage: String,
+    outcome: String,
+) -> Result<(), String> {
+    append_launch_log(&launch_id, &stage, &outcome);
+    Ok(())
+}
+
 fn access_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_data_dir()
@@ -1251,6 +1261,7 @@ pub fn run() {
             request_access,
             check_access,
             finish_launch,
+            write_launcher_launch_log,
             fetch_version_manifest,
             check_launcher_update,
             authenticate_microsoft,

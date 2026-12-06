@@ -30,6 +30,7 @@ import {
   authenticateMicrosoft,
   cancelGameLaunch,
   finishLaunch,
+  writeLauncherLaunchLog,
   quarantineIncompatibleBundledMods,
   getLatestCrashReport,
   getSystemInfo,
@@ -309,6 +310,9 @@ export function PlayScreen() {
     launchProgressMaxRef.current = nextProgress;
     setLaunchErrorStage(stage);
     setLaunchProgress({ stage, progress: nextProgress });
+    if (launchIdRef.current) {
+      void writeLauncherLaunchLog(launchIdRef.current, stage, `progress=${nextProgress}%`);
+    }
   };
 
   const handleCancelLaunch = async () => {
@@ -405,6 +409,7 @@ export function PlayScreen() {
     launchFlightRef.current = true;
     const launchId = crypto.randomUUID();
     launchIdRef.current = launchId;
+    void writeLauncherLaunchLog(launchId, 'Frontend launch', 'started');
     launchProgressMaxRef.current = 0;
     setIsLaunching(true);
     setLaunchError(null);
@@ -491,6 +496,7 @@ export function PlayScreen() {
       );
 
       if (result.success) {
+        void writeLauncherLaunchLog(launchId, 'Frontend launch', 'success');
         await finishLaunch(launchId).catch(() => undefined);
         launchFlightRef.current = false;
         launchIdRef.current = null;
@@ -526,6 +532,11 @@ export function PlayScreen() {
         throw new Error(result.error || 'Launch failed');
       }
     } catch (error) {
+      void writeLauncherLaunchLog(
+        launchId,
+        launchErrorStage || 'Frontend launch',
+        `failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
       await finishLaunch(launchId).catch(() => undefined);
       launchFlightRef.current = false;
       launchIdRef.current = null;

@@ -156,6 +156,14 @@ export async function finishLaunch(launchId: string): Promise<void> {
   return invokeNative('finish_launch', { launchId });
 }
 
+export async function writeLauncherLaunchLog(
+  launchId: string,
+  stage: string,
+  outcome: string,
+): Promise<void> {
+  return invokeNative('write_launcher_launch_log', { launchId, stage, outcome });
+}
+
 export async function openVersionsFolder(gameDir: string): Promise<void> {
   return invokeNative('open_versions_folder', { gameDir });
 }
