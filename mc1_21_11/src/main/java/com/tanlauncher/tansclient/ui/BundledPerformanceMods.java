@@ -53,6 +53,19 @@ public final class BundledPerformanceMods {
                     }
                     String[] aliases = aliases(id);
                     ModContainer loadedContainer = null;
+                    if (client != null) {
+                        for (ModContainer contained : client.getContainedMods()) {
+                            String containedId = contained.getMetadata().getId();
+                            for (String alias : aliases) {
+                                if (containedId.equalsIgnoreCase(alias)
+                                        || containedId.equalsIgnoreCase(alias.replace("-", ""))) {
+                                    loadedContainer = contained;
+                                    break;
+                                }
+                            }
+                            if (loadedContainer != null) break;
+                        }
+                    }
                     for (String alias : aliases) {
                         loadedContainer = FabricLoader.getInstance()
                                 .getModContainer(alias)
