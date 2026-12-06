@@ -351,6 +351,23 @@ export function PlayScreen() {
       return;
     }
 
+    const prelaunchSupportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
+    if (prelaunchSupportedHtrVersion) {
+      try {
+        const prelaunchGameDir = await getActiveGameDirectory();
+        await quarantineIncompatibleBundledMods(
+          prelaunchGameDir,
+          prelaunchSupportedHtrVersion.minecraftVersion,
+        );
+      } catch (error) {
+        addLog({
+          level: 'warn',
+          message: 'Could not run pre-launch bundled mod compatibility check',
+          context: { error: error instanceof Error ? error.message : String(error) },
+        });
+      }
+    }
+
     launchFlightRef.current = true;
     const launchId = crypto.randomUUID();
     launchIdRef.current = launchId;
@@ -382,21 +399,6 @@ export function PlayScreen() {
       const gameDir = await getActiveGameDirectory();
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
-      if (supportedHtrVersion) {
-        setMonotonicLaunchProgress('Checking incompatible bundled mods', 82);
-        const quarantined = await waitForLaunchOperation(
-          quarantineIncompatibleBundledMods(gameDir, supportedHtrVersion.minecraftVersion),
-          30_000,
-          'Mod compatibility check timed out.',
-        );
-        if (quarantined.length > 0) {
-          addLog({
-            level: 'info',
-            message: 'Quarantined incompatible standalone bundled-mod copies',
-            context: { launchId, files: quarantined },
-          });
-        }
-      }
       setMonotonicLaunchProgress(
         supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
         8,
