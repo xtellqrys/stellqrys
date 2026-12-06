@@ -1030,6 +1030,18 @@ async fn copy_map_folder(
 }
 
 #[tauri::command]
+async fn open_maps_folder(game_dir: String, app: tauri::AppHandle) -> Result<(), String> {
+    require_access(&app)?;
+    run_blocking(move || {
+        let saves_dir = std::path::PathBuf::from(game_dir).join("saves");
+        std::fs::create_dir_all(&saves_dir)
+            .map_err(|error| format!("Could not create Maps folder: {error}"))?;
+        open::that(&saves_dir).map_err(|error| format!("Could not open Maps folder: {error}"))
+    })
+    .await?
+}
+
+#[tauri::command]
 async fn get_minecraft_directory(app: tauri::AppHandle) -> Result<String, String> {
     require_access(&app)?;
     run_blocking(|| paths::minecraft_directory().map(|p| p.to_string_lossy().into_owned())).await?
@@ -1386,6 +1398,7 @@ pub fn run() {
             copy_texture_pack,
             list_maps,
             copy_map_folder,
+            open_maps_folder,
             get_minecraft_directory,
             list_resource_packs,
             set_resource_pack_enabled,

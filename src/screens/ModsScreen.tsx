@@ -560,7 +560,7 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
   const [uninstallError, setUninstallError] = useState<string | null>(null);
   const [uninstallToast, setUninstallToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [openingModsFolder, setOpeningModsFolder] = useState(false);
-  const dropZoneRef = useRef<HTMLDivElement>(null);
+  const dropZoneRef = useRef<HTMLButtonElement>(null);
   const uninstallTriggerRef = useRef<HTMLButtonElement | null>(null);
   const uninstallCloseButtonRef = useRef<HTMLButtonElement>(null);
   const installCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -1678,12 +1678,13 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
       )}
 
       {/* [ADDED] Native Tauri file-drop events copy local JARs into the active instance. */}
-      {view === 'installed' && <div
+      {view === 'installed' && <button
+        type="button"
         ref={dropZoneRef}
-        role="region"
-        aria-label="Install mods by dropping files or folders"
-        aria-live="polite"
-        className={`rounded-md border border-dashed p-4 text-left transition-colors ${
+        onClick={() => void handleOpenModsFolder()}
+        disabled={!gameDir || openingModsFolder}
+        aria-label="Open mods folder or install mods by dropping files"
+        className={`w-full rounded-md border border-dashed p-4 text-left transition-colors ${
           isDraggingOver ? 'border-primary bg-primary/5' : 'border-border bg-surface'
         }`}
       >
@@ -1694,7 +1695,7 @@ function ModsManager({ view, embedded = false }: { view: ModsView; embedded?: bo
             <p className="mt-1 text-caption text-text-muted">Drop JAR files or a mod folder to copy them into this game directory.</p>
           </div>
         </div>
-      </div>}
+      </button>}
 
       {view === 'find' && <section id="mod-catalog" className="scroll-mt-6 space-y-4 border-b border-border pb-6">
         <div>

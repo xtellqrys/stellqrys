@@ -244,6 +244,10 @@ export async function copyMapFolder(sourcePath: string, gameDir: string): Promis
   return invokeNative('copy_map_folder', { sourcePath, gameDir });
 }
 
+export async function openMapsFolder(gameDir: string): Promise<void> {
+  return invokeNative('open_maps_folder', { gameDir });
+}
+
 // [ADDED] Resource-pack state is managed by Rust so options.txt updates are atomic.
 export interface InstalledResourcePack {
   name: string;

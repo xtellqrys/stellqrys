@@ -20,6 +20,7 @@ import {
   getMinecraftReleaseArt,
   copyMapFolder,
   listMaps,
+  openMapsFolder,
   listBundledDuplicateFiles,
   removeBundledDuplicateFiles,
   showMessage,
@@ -78,7 +79,7 @@ export function ProfilesScreen() {
   const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
   const [maps, setMaps] = useState<Array<{ name: string }>>([]);
   const [isDraggingMap, setIsDraggingMap] = useState(false);
-  const mapDropZoneRef = useRef<HTMLDivElement>(null);
+  const mapDropZoneRef = useRef<HTMLButtonElement>(null);
   const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [showBundledNotice, setShowBundledNotice] = useState(
     () => localStorage.getItem('htr.bundled-mods-banner-dismissed') !== '1',
@@ -397,6 +398,7 @@ export function ProfilesScreen() {
               onClick={() => {
                 setActiveProfile(profile.id);
                 setDetailTab('overview');
+                setPendingProfileDelete(null);
                 document.getElementById('version-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
               className={`play-profile-card min-h-24 ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
@@ -553,19 +555,31 @@ export function ProfilesScreen() {
           )}
           {detailTab === 'maps' && (
             <div className="mt-4 space-y-4">
-              <div
+              <button
+                type="button"
                 ref={mapDropZoneRef}
-                role="region"
                 aria-label="Drag Minecraft map folders here"
-                className={`rounded-lg border border-dashed p-5 text-center transition-colors ${
+                className={`w-full rounded-lg border border-dashed p-5 text-center transition-colors ${
                   isDraggingMap ? 'border-primary bg-primary/10' : 'border-border bg-surface'
                 }`}
+                onClick={async () => {
+                  try {
+                    const directory = await resolveProfileGameDirectory(detailProfile);
+                    await openMapsFolder(directory);
+                  } catch (error) {
+                    await showMessage({
+                      title: 'Could Not Open Maps Folder',
+                      message: error instanceof Error ? error.message : String(error),
+                      kind: 'error',
+                    });
+                  }
+                }}
               >
                 <p className="font-medium">{isDraggingMap ? 'Drop map folders here' : 'Drag map folders here'}</p>
                 <p className="mt-1 text-caption text-text-muted">
                   Each folder must contain a Minecraft level.dat file.
                 </p>
-              </div>
+              </button>
               <div className="card-elevated p-4">
                 <h3 className="text-small font-semibold">Installed maps</h3>
                 {maps.length === 0 ? (
