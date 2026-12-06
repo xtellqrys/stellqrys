@@ -2304,6 +2304,7 @@ html.dark {
 }
 .play-home-hero {
   min-height: 320px;
+  height: clamp(320px, 32vw, 360px);
   border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, transparent), transparent 58%),

@@ -107,11 +107,11 @@ public final class HudEditorScreen extends Screen {
         actionsPerRow = Math.max(1, Math.min(9,
                 (actionAreaWidth + UiTheme.SPACE_1) / (60 + UiTheme.SPACE_1)));
         int actionRows = (9 + actionsPerRow - 1) / actionsPerRow;
-        panelHeight = UiTheme.SPACE_6 + actionRows
+        panelHeight = 78 + actionRows
                 * (UiTheme.SMALL_CONTROL_HEIGHT + UiTheme.SPACE_1) + UiTheme.SPACE_4;
         toolbarTop = findToolbarTop();
 
-        int rowOneY = toolbarTop + UiTheme.SPACE_3 * 2;
+        int rowOneY = toolbarTop + UiTheme.SPACE_3 * 3;
         profileButtonWidth = Math.min(160, Math.max(72, actionAreaWidth / 3));
         profileButton = UiActionButtons.withIcon(Button.builder(profileLabel(), button -> {
                     profileDropdownOpen = !profileDropdownOpen;
@@ -141,7 +141,7 @@ public final class HudEditorScreen extends Screen {
                 .build();
         addToolbarWidget(studioSettingsButton);
         addToolbarWidget(studioDesignerButton);
-        int selectedToolbarY = toolbarTop + 74;
+        int selectedToolbarY = toolbarTop + 56;
         selectedSettingsButton = new HtrIconButton(panelLeft + UiTheme.SPACE_2, selectedToolbarY, 18,
                 UiTheme.text("Settings"), IconTexture.Icon.GEAR,
                 button -> statusMessage = selected == null ? "Select a HUD element." : "Settings for " + selected.name());
@@ -169,7 +169,7 @@ public final class HudEditorScreen extends Screen {
         };
         int actionStartX = panelLeft + UiTheme.SPACE_2;
         int actionWidth = actionAreaWidth;
-        int firstActionY = toolbarTop + UiTheme.SPACE_6 + UiTheme.SPACE_3;
+        int firstActionY = toolbarTop + 78;
         for (int start = 0, row = 0; start < actions.length; start += actionsPerRow, row++) {
             int end = Math.min(actions.length, start + actionsPerRow);
             addActionGroup(java.util.Arrays.copyOfRange(actions, start, end),
@@ -392,20 +392,6 @@ public final class HudEditorScreen extends Screen {
                     panelLeft + panelWidth - 1, toolbarTop + panelHeight - 1, UiTheme.PANEL);
             graphics.drawString(this.font, UiTheme.text("HUD EDITOR"),
                     panelLeft + UiTheme.SPACE_2, toolbarTop + UiTheme.SPACE_1, UiTheme.TEXT);
-            int hintX = panelLeft + this.font.width(UiTheme.text("HUD EDITOR")) + UiTheme.SPACE_3;
-            graphics.drawString(this.font,
-                    UiTheme.text(UiText.clamp(this.font,
-                            "Drag / arrows nudge / Space hides / G grid / H toolbar",
-                            Math.max(1, panelLeft + panelWidth - UiTheme.SPACE_2 - hintX))),
-                    hintX, toolbarTop + UiTheme.SPACE_1, UiTheme.TEXT_SECONDARY);
-            int sectionY = toolbarTop + 42;
-            for (String section : new String[]{
-                    "POSITION", "GUI SCALE", "BACKGROUND", "APPEARANCE", "VISIBILITY", "GENERAL"
-            }) {
-                graphics.drawString(this.font, UiTheme.text(section),
-                        panelLeft + UiTheme.SPACE_2, sectionY, UiTheme.TEXT_MUTED, false);
-                sectionY += UiTheme.SPACE_4 + UiTheme.SPACE_2;
-            }
         }
 
         if (!statusMessage.isEmpty()) {

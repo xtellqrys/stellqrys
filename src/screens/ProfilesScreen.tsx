@@ -10,11 +10,13 @@ import { TexturesScreen } from './TexturesScreen';
 import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
+import { isTauri } from '@tauri-apps/api/core';
 import {
   openLatestLog,
   openGameFolder,
   getLatestCrashReport,
   getMinecraftDirectory,
+  getMinecraftReleaseArt,
   listBundledDuplicateFiles,
   removeBundledDuplicateFiles,
   showMessage,
@@ -68,6 +70,7 @@ export function ProfilesScreen() {
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
   const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
+  const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [showBundledNotice, setShowBundledNotice] = useState(
     () => localStorage.getItem('htr.bundled-mods-banner-dismissed') !== '1',
   );
@@ -93,6 +96,20 @@ export function ProfilesScreen() {
       active = false;
     };
   }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, settings.game.gameDirectory]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void getMinecraftReleaseArt()
+      .then((url) => {
+        if (active) setReleaseArtUrl(url);
+      })
+      .catch(() => {
+        if (active) setReleaseArtUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -293,8 +310,16 @@ export function ProfilesScreen() {
       )}
 
       {!showingAccounts && detailProfile && (
-        <section id="version-details" className="profiles-detail-section glass-surface -mt-5 scroll-mt-4 rounded-xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <section
+          id="version-details"
+          className="profiles-detail-section glass-surface -mt-5 scroll-mt-4 overflow-hidden rounded-xl p-4 sm:p-5"
+          style={releaseArtUrl ? {
+            backgroundImage: `linear-gradient(90deg, rgb(10 8 20 / 88%), rgb(10 8 20 / 58%) 70%, rgb(10 8 20 / 28%)), url("${releaseArtUrl}")`,
+            backgroundPosition: 'center',
+            backgroundSize: 'cover',
+          } : undefined}
+        >
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow">Version details</p>
               <h2 className="mt-1 text-2xl font-semibold">{detailProfile.name}</h2>

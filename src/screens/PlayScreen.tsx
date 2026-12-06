@@ -938,7 +938,15 @@ export function PlayScreen() {
               className={`play-profile-card ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
               onClick={() => setActiveProfile(profile.id)}
             >
-              <span className="play-profile-card__art" aria-hidden="true" />
+              <span
+                className="play-profile-card__art"
+                aria-hidden="true"
+                style={releaseArtUrl ? {
+                  backgroundImage: `linear-gradient(135deg, rgb(10 8 20 / 8%), rgb(10 8 20 / 24%)), url("${releaseArtUrl}")`,
+                  backgroundPosition: 'center',
+                  backgroundSize: 'cover',
+                } : undefined}
+              />
               <span className="min-w-0">
                 <span className="block truncate text-body font-semibold">{profile.name}</span>
                 <span className="block text-caption text-text-muted">Minecraft 1.21.11 · Fabric</span>

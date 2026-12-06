@@ -193,7 +193,7 @@ public final class ModuleOptionsScreen extends Screen {
         int configButtonGap = HtrMenuSpacing.XS;
         int configButtonWidth = Math.max(1,
                 Math.min(120, (panelWidth - 16 - configButtonGap) / 2));
-        int configButtonY = this.height - 68;
+        int configButtonY = this.height - 74;
         sidebarExport = UiActionButtons.withIcon(Button.builder(UiTheme.text("EXPORT CONFIG"), button -> {
                     try {
                         errorMessage = "Exported " + TansClient.exportModuleConfig().getFileName();
@@ -232,7 +232,7 @@ public final class ModuleOptionsScreen extends Screen {
         viewportTop = hudModule
                 ? Math.max(138, hudScaleTop + 24)
                 : Math.max(120, 96 + moduleDescriptionLines.size() * (this.font.lineHeight + 2) + 4);
-        viewportBottom = this.height - 74;
+        viewportBottom = this.height - 100;
 
         for (Setting<?> setting : module.settings()) {
             if (hasHudControls(module) || setting.section() != OptionSection.HUD) {
@@ -800,6 +800,9 @@ public final class ModuleOptionsScreen extends Screen {
         UiShape.rounded(graphics, panelLeft, 74, panelLeft + panelWidth, this.height - 46,
                 MenuScale.withAlpha(UiTheme.CARD, opacity + 0.15), 6);
         graphics.fill(panelLeft, 74, panelLeft + panelWidth, 76, TansClient.preferences().themeColor().value());
+        UiShape.rounded(graphics, panelLeft, viewportBottom + 4,
+                panelLeft + panelWidth, this.height - 46,
+                MenuScale.withAlpha(UiTheme.PANEL, opacity), 6);
         IconTexture.drawModule(graphics, module.id(), panelLeft + 20, 96, 16);
         UiText.drawTracked(graphics, this.font,
                 UiText.clamp(this.font, module.name().toUpperCase(Locale.ROOT), Math.max(1, panelWidth - 180)),
