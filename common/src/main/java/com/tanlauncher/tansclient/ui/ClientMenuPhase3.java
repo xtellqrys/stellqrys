@@ -21,7 +21,7 @@ public final class ClientMenuPhase3 {
             "Visuals",
             "HUD",
             "Utility",
-            "Quality of Life",
+            "Quality",
             "Other"
     );
 

@@ -28,7 +28,9 @@ This is a status summary, not a declaration that every item in the original prod
 - The Skins page previews the active account and links to official skin management; skin upload and local skin-library features are not included.
 - Settings-category screens and the loading overlay still use Minecraft's native layouts; world/server list contents and operations also remain native within HTR layouts.
 - Controlled before/after FPS, Java/launcher RAM and CPU, cold-start, idle menu CPU, and gradient-on/off measurements were not performed. The existing 30-second in-game FrameBenchmark records local results, but a target PC/session is required for a trustworthy comparison table.
-- The optional access-worker admin restyle was not applied or deployed.
+- A standalone responsive access-worker admin restyle exists at
+  `tools/access-worker/admin-restyled.html`; it has not been wired into or deployed to the
+  live Worker.
 - Forge/NeoForge mod builds are out of scope; the client remains Fabric.
 - Several optional modules remain unavailable; the current list is documented in the README.
 
@@ -36,9 +38,12 @@ This is a status summary, not a declaration that every item in the original prod
 
 - `npm run build`
 - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`
-- `cargo test --manifest-path src-tauri/crates/htr-core/Cargo.toml` (61 tests)
+- `cargo test --manifest-path src-tauri/crates/htr-core/Cargo.toml` (62 tests)
 - `gradlew.bat :common:test :mc1_21_11:test :mc26_2:test :mc1_21_11:build :mc26_2:build`
 - `npm run tauri:build -- --no-bundle`
+- `node --test access-server/test/worker.test.mjs`
+- PowerShell measurement-script smoke test with a 5-second short duration
+- 97 client tests across common/1.21.11/26.2, with zero failures
 
 ## Available measurements
 

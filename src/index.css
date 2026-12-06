@@ -1606,13 +1606,28 @@ html.dark {
 .launcher-topbar {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) auto auto;
+  grid-template-columns: minmax(132px, 180px) minmax(300px, 1fr) auto;
   height: 60px;
   border: 0;
   border-bottom: 1px solid color-mix(in srgb, white 8%, transparent);
   border-radius: 0;
   background: color-mix(in srgb, var(--color-bg) 76%, transparent);
   box-shadow: none;
+}
+
+.topbar-wordmark {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: lowercase;
+}
+
+.topbar-primary-nav {
+  justify-self: center;
 }
 
 .topbar-primary-nav {
@@ -1667,9 +1682,17 @@ html.dark {
   margin-right: 8px;
 }
 
+.profiles-detail-section {
+  width: 100%;
+  max-width: none;
+}
+
 .topbar-window-controls {
   flex: none;
   justify-self: end;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, white 8%, transparent);
 }
 
 .quick-search-trigger {
@@ -1827,6 +1850,25 @@ html.dark {
   z-index: var(--z-content);
   width: 100%;
   height: 100%;
+}
+
+.dev-access-banner {
+  position: fixed;
+  z-index: 10000;
+  top: 6px;
+  left: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 55%, transparent);
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  box-shadow: var(--shadow-soft);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  text-transform: uppercase;
+  transform: translateX(-50%);
 }
 
 .startup-content--covered {
@@ -2259,4 +2301,70 @@ html.dark {
 
 :root[data-reduce-motion="true"] .startup-splash--reduced.startup-splash--exiting {
   animation-duration: 180ms !important;
+}
+.play-home-hero {
+  min-height: 320px;
+  height: clamp(320px, 32vw, 360px);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, transparent), transparent 58%),
+    linear-gradient(315deg, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent 62%),
+    var(--color-bg);
+  background-size: cover;
+  animation: hero-fade-in var(--motion-normal) ease-out both;
+}
+
+.play-home-hero__overlay {
+  background: linear-gradient(90deg, rgb(10 8 20 / 86%) 0%, rgb(10 8 20 / 62%) 48%, rgb(10 8 20 / 18%) 100%);
+}
+
+.play-profile-card-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.play-profile-card {
+  min-height: 96px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--glass-strong);
+  color: var(--text);
+  text-align: left;
+  transition: border-color var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+
+.play-profile-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  transform: translateY(-1px);
+}
+
+.play-profile-card--selected {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.play-profile-card__art {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, transparent), transparent),
+    linear-gradient(315deg, color-mix(in srgb, var(--accent-2) 24%, transparent), var(--color-bg));
+}
+
+.play-profile-card--add {
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+}
+
+@keyframes hero-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

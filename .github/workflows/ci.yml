@@ -39,7 +39,14 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
       - name: Test native launcher
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/crates/htr-core/Cargo.toml
+
+      - name: Build release executable
+        run: npm run tauri:build -- --no-bundle
+
+      - name: Verify release excludes development access bypass
+        shell: pwsh
+        run: .\tools\ci\Verify-Release-No-DevAccess.ps1
 
       - name: Test and build Fabric mod
         run: .\gradlew.bat :mc1_21_11:test :mc26_2:test :mc1_21_11:build :mc26_2:build

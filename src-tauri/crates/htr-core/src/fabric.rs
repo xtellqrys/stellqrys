@@ -2,7 +2,32 @@
 use crate::{manifest, paths};
 use serde::Deserialize;
 use sha1::{Digest, Sha1};
+use sha2::{Digest as Sha2Digest, Sha512};
 use std::{fs, path::Path};
+
+#[derive(Deserialize)]
+struct ModrinthModVersion {
+    #[serde(default)]
+    status: Option<String>,
+    files: Vec<ModrinthModFile>,
+}
+
+#[derive(Deserialize)]
+struct ModrinthModFile {
+    filename: String,
+    url: String,
+    hashes: ModrinthModHashes,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ModrinthModHashes {
+    #[serde(default)]
+    sha1: Option<String>,
+    #[serde(default)]
+    sha512: Option<String>,
+}
 
 #[derive(Deserialize)]
 struct LoaderVersion {
@@ -120,10 +145,134 @@ pub fn install(
     Ok(installed_id)
 }
 
+pub fn install_mod_menu(
+    game_dir: &str,
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<(), String> {
+    if mc_version != "1.21.11" {
+        return Err(format!(
+            "Mod Menu is only supported for Minecraft 1.21.11, not {mc_version}."
+        ));
+    }
+    if !safe_version(loader_version) {
+        return Err("Invalid Fabric loader version for Mod Menu.".into());
+    }
+    let url = "https://api.modrinth.com/v2/project/modmenu/version?game_versions=%5B%221.21.11%22%5D&loaders=%5B%22fabric%22%5D";
+    let bytes = manifest::download(url)
+        .map_err(|error| format!("Could not resolve Mod Menu from Modrinth: {error}"))?;
+    let mut versions: Vec<ModrinthModVersion> = serde_json::from_slice(&bytes)
+        .map_err(|_| "Modrinth returned an invalid Mod Menu version response.".to_string())?;
+    versions.retain(|version| version.status.as_deref().unwrap_or("listed") == "listed");
+    let file = versions
+        .into_iter()
+        .flat_map(|version| version.files)
+        .find(|file| file.filename.to_ascii_lowercase().ends_with(".jar"))
+        .ok_or_else(|| {
+            "Modrinth has no compatible Mod Menu jar for Minecraft 1.21.11.".to_string()
+        })?;
+    let expected_sha1 = file
+        .hashes
+        .sha1
+        .as_deref()
+        .filter(|value| value.len() == 40)
+        .ok_or_else(|| "Modrinth returned an invalid Mod Menu SHA-1 checksum.".to_string())?;
+    let expected_sha512 = file
+        .hashes
+        .sha512
+        .as_deref()
+        .filter(|value| value.len() == 128)
+        .ok_or_else(|| "Modrinth returned an invalid Mod Menu SHA-512 checksum.".to_string())?;
+    if file.size.is_some_and(|size| size > 64 * 1024 * 1024) {
+        return Err("The compatible Mod Menu file exceeds the 64 MiB safety limit.".into());
+    }
+    let cache_dir = Path::new(game_dir).join(".tanlauncher-mod-menu-cache");
+    paths::ensure_directory(&cache_dir)?;
+    let cache_path = cache_dir.join(format!("{expected_sha512}.jar"));
+    let jar = match fs::read(&cache_path) {
+        Ok(existing)
+            if format!("{:x}", Sha1::digest(&existing)).eq_ignore_ascii_case(expected_sha1)
+                && sha512_hex(&existing).eq_ignore_ascii_case(expected_sha512) =>
+        {
+            existing
+        }
+        _ => {
+            let downloaded = manifest::download(&file.url)
+                .map_err(|error| format!("Could not download Mod Menu: {error}"))?;
+            if !format!("{:x}", Sha1::digest(&downloaded)).eq_ignore_ascii_case(expected_sha1) {
+                return Err("Mod Menu failed SHA-1 validation.".into());
+            }
+            if !sha512_hex(&downloaded).eq_ignore_ascii_case(expected_sha512) {
+                return Err("Mod Menu failed SHA-512 validation.".into());
+            }
+            paths::atomic_write(&cache_path, &downloaded)?;
+            downloaded
+        }
+    };
+    let mods_dir = Path::new(game_dir).join("mods");
+    paths::ensure_directory(&mods_dir)?;
+    let destination = mods_dir.join(&file.filename);
+    match fs::read(&destination) {
+        Ok(existing)
+            if format!("{:x}", Sha1::digest(&existing)).eq_ignore_ascii_case(expected_sha1)
+                && sha512_hex(&existing).eq_ignore_ascii_case(expected_sha512) =>
+        {
+            return Ok(())
+        }
+        Ok(_) => {
+            for entry in fs::read_dir(&mods_dir).ok().into_iter().flatten().flatten() {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .starts_with("modmenu")
+                {
+                    fs::remove_file(entry.path()).ok();
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "Could not inspect the Mod Menu destination: {error}"
+            ))
+        }
+    }
+    paths::atomic_write(&destination, &jar)
+}
+
+fn sha512_hex(bytes: &[u8]) -> String {
+    Sha512::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+pub fn remove_mod_menu(game_dir: &str) -> Result<(), String> {
+    let mods_dir = Path::new(game_dir).join("mods");
+    if !mods_dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(&mods_dir)
+        .map_err(|error| format!("Could not inspect the mods directory: {error}"))?
+        .flatten()
+    {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .starts_with("modmenu")
+        {
+            fs::remove_file(entry.path())
+                .map_err(|error| format!("Could not remove Mod Menu: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn install_api(game_dir: &str, mc_version: &str) -> Result<(), String> {
     let api_version = match mc_version {
         "1.21.11" => "0.141.6+1.21.11",
-        "26.2" => "0.161.0+26.2",
         _ => {
             return Err(format!(
                 "HTR Client has no pinned Fabric API build for Minecraft {mc_version}."

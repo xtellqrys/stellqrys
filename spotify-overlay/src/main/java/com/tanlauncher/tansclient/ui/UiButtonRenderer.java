@@ -169,8 +169,7 @@ public final class UiButtonRenderer {
         if (screen == null) {
             return false;
         }
-        if (screen instanceof InstalledModsScreen
-                || screen instanceof OptionsScreen
+        if (screen instanceof OptionsScreen
                 || screen.getClass().getPackageName().startsWith("com.tanlauncher.tansclient.")) {
             return true;
         }
@@ -636,12 +635,8 @@ public final class UiButtonRenderer {
     }
 
     public static boolean isHtrClientUi(Screen screen) {
-        return screen instanceof HtrOptionsScreen
-                || screen instanceof UiPreferencesScreen
-                || screen instanceof ModuleMenuScreen
+        return screen instanceof ModuleMenuScreen
                 || screen instanceof ModuleOptionsScreen
-                || screen instanceof ThemeEditorScreen
-                || screen instanceof BackgroundEditorScreen
                 || screen instanceof HtrPauseScreen
                 || screen instanceof HudEditorScreen
                 || screen instanceof KeybindManagerScreen

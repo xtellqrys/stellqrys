@@ -3,15 +3,13 @@ import { useAppStore } from '../stores/appStore';
 import { useAccountStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { AnchoredPopover } from './AnchoredPopover';
-import { QuickSearch } from './QuickSearch';
 import { MicrosoftMark } from './MicrosoftMark';
 import { MinecraftSkinHead } from './MinecraftSkinHead';
 import { DownloadsPopover } from './DownloadsPopover';
-import { BarChart3, Boxes, Check, ChevronDown, Compass, Copy, Home, Maximize, Minus, MoreHorizontal, User, X } from 'lucide-react';
+import { BarChart3, Boxes, Check, ChevronDown, Compass, Copy, Home, Maximize, Minus, MoreHorizontal, Settings, User, X } from 'lucide-react';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 import { showMessage } from '../tauri-commands';
-import appPackage from '../../package.json';
 
 export function TopBar() {
   const {
@@ -32,7 +30,7 @@ export function TopBar() {
   const accountMenuOpen = activePopoverId === 'top-account';
   const primaryNavigation = [
     { id: 'play' as const, label: 'Home', icon: Home },
-    { id: 'profiles' as const, label: 'Versions', icon: Boxes },
+    { id: 'profiles' as const, label: 'Profiles', icon: Boxes },
     { id: 'find-mods' as const, label: 'Browse', icon: Compass },
     { id: 'stats' as const, label: 'Stats', icon: BarChart3 },
   ];
@@ -217,17 +215,27 @@ export function TopBar() {
       className="launcher-topbar drag-region glass-surface sticky top-0 z-[var(--z-sticky)] items-center gap-4 px-4"
       role="banner"
     >
+      <button
+        type="button"
+        className="topbar-wordmark drag-region no-drag"
+        aria-label="HTR Launcher Home"
+        title="Home"
+        onClick={() => setActiveTab('play')}
+      >
+        <span>.gg/htrdx</span>
+      </button>
       <nav className="topbar-primary-nav drag-region no-drag" aria-label="Launcher">
         {primaryNavigation.map(({ id, label, icon: Icon }) => {
           const selected = activeTab === id
-            || (id === 'profiles' && activeTab === 'accounts')
-            || (id === 'find-mods' && activeTab === 'mods');
+            || (id === 'profiles' && activeTab === 'accounts');
           return (
             <button
               type="button"
               key={id}
               className={`topbar-primary-nav__item ${selected ? 'topbar-primary-nav__item--active' : ''}`}
               onClick={() => setActiveTab(id)}
+              aria-label={label}
+              title={label}
               aria-current={selected ? 'page' : undefined}
             >
               <Icon className="h-4 w-4" />
@@ -236,18 +244,17 @@ export function TopBar() {
           );
         })}
       </nav>
-      <div className="topbar-search-slot drag-region no-drag flex min-w-0 items-center">
-        <div className="w-full max-w-[520px]">
-          <QuickSearch />
-        </div>
-      </div>
-
       <div className="topbar-actions drag-region no-drag flex min-w-0 items-center gap-2">
-        <div className="online-version-pill" data-online={isOnline} role="status" aria-label={`${isOnline ? 'Online' : 'Offline'} · version ${appPackage.version}`}>
-          <span aria-hidden="true" />
-          <span>{isOnline ? 'Online' : 'Offline'} · {appPackage.version}</span>
-        </div>
         <DownloadsPopover />
+        <button
+          type="button"
+          className="btn-icon h-9 w-9"
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => setActiveTab('settings')}
+        >
+          <Settings className="h-4 w-4" />
+        </button>
         <button
           type="button"
           ref={accountButtonRef}
@@ -391,6 +398,9 @@ export function TopBar() {
             <button type="button" className="btn-ghost justify-center text-caption" onClick={() => openAccounts()}>
               Manage accounts
             </button>
+            <button type="button" className="btn-ghost col-span-2 justify-center text-caption" onClick={() => setActiveTab('skins')}>
+              Skins
+            </button>
           </div>
         </AnchoredPopover>
 
@@ -400,37 +410,20 @@ export function TopBar() {
             <span className="text-caption">Launching…</span>
           </div>
         )}
+        {currentWindow && (
+          <div className="topbar-window-controls drag-region no-drag flex items-center gap-1">
+            <button type="button" onClick={handleMinimize} className="btn-icon drag-region no-drag h-8 w-8 p-1" aria-label="Minimize" title="Minimize">
+              <Minus className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={handleMaximize} className="btn-icon drag-region no-drag h-8 w-8 p-1" aria-label={isMaximized ? 'Restore' : 'Maximize'} title={isMaximized ? 'Restore' : 'Maximize'}>
+              {isMaximized ? <Copy className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={handleClose} className="btn-icon drag-region no-drag h-8 w-8 p-1 hover:text-danger" aria-label="Close" title="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
-
-      {currentWindow && <div className="topbar-window-controls drag-region no-drag flex items-center gap-1">
-        <button
-          type="button"
-          onClick={handleMinimize}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1"
-          aria-label="Minimize"
-          title="Minimize"
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={handleMaximize}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1"
-          aria-label={isMaximized ? 'Restore' : 'Maximize'}
-          title={isMaximized ? 'Restore' : 'Maximize'}
-        >
-          {isMaximized ? <Copy className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={handleClose}
-          className="btn-icon drag-region no-drag h-8 w-8 p-1 hover:text-danger"
-          aria-label="Close"
-          title="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>}
     </header>
   );
 }

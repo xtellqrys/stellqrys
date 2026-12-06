@@ -24,6 +24,12 @@ def java_files(root: Path) -> dict[str, Path]:
     }
 
 
+def effective_12111_files(shared_root: Path, override_root: Path) -> dict[str, Path]:
+    files = java_files(shared_root)
+    files.update(java_files(override_root))
+    return files
+
+
 def declarations(path: Path) -> tuple[set[str], set[str]]:
     source = path.read_text(encoding="utf-8")
     classes = set(DECLARATION.findall(source))
@@ -38,16 +44,17 @@ def main() -> int:
     args = parser.parse_args()
 
     root = args.root.resolve()
-    left_root = root / "spotify-overlay" / "src" / "main" / "java"
+    shared_root = root / "spotify-overlay" / "src" / "main" / "java"
+    override_root = root / "mc1_21_11" / "src" / "main" / "java"
     right_root = root / "mc26_2" / "src" / "main" / "java"
-    left = java_files(left_root)
+    left = effective_12111_files(shared_root, override_root)
     right = java_files(right_root)
     left_only = sorted(left.keys() - right.keys())
     right_only = sorted(right.keys() - left.keys())
 
-    print(f"1.21.11 Java files: {len(left)}")
+    print(f"1.21.11 effective Java files: {len(left)}")
     print(f"26.2 Java files: {len(right)}")
-    print(f"Files only in 1.21.11 ({len(left_only)}):")
+    print(f"Files only in 1.21.11 effective sources ({len(left_only)}):")
     for path in left_only:
         print(f"  {path}")
     print(f"Files only in 26.2 ({len(right_only)}):")

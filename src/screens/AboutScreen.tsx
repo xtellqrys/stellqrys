@@ -65,7 +65,7 @@ export function AboutScreen() {
             </div>
             <div>
               <p className="text-caption text-text-muted">License</p>
-              <p className="font-medium">MIT</p>
+              <p className="font-medium">Not selected</p>
             </div>
             <div>
               <p className="text-caption text-text-muted">Platform</p>
@@ -93,7 +93,7 @@ export function AboutScreen() {
                 <li>Minecraft version selection via Mojang API</li>
                 <li>Custom texture pack support</li>
                 <li>Modrinth mod search and Fabric loader setup</li>
-                <li>Background music with audio player</li>
+                <li>Verified 1.21.11 HTR Client bundled optimizations and optional extras</li>
                 <li>Theme customization ({themeOptions.map((theme) => theme.label).join(', ')})</li>
                 <li>Profile management</li>
                 <li>Live launch logging</li>

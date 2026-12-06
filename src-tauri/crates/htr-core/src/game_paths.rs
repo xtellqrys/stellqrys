@@ -6,6 +6,15 @@ pub fn latest_log_path(game_dir: &Path) -> PathBuf {
     game_dir.join("logs").join("latest.log")
 }
 
+pub fn latest_launcher_log_path(game_dir: &Path) -> PathBuf {
+    let launcher_log = game_dir.join("logs").join("tanlauncher-launch.stdout.log");
+    if launcher_log.is_file() {
+        launcher_log
+    } else {
+        latest_log_path(game_dir)
+    }
+}
+
 pub fn latest_crash_report_path(game_dir: &Path) -> Result<Option<PathBuf>, String> {
     let crash_directory = game_dir.join("crash-reports");
     if !crash_directory.exists() {
@@ -54,7 +63,10 @@ pub fn read_latest_crash_report(game_dir: &Path) -> Result<Option<String>, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{latest_crash_report_path, latest_log_path, read_latest_crash_report};
+    use super::{
+        latest_crash_report_path, latest_launcher_log_path, latest_log_path,
+        read_latest_crash_report,
+    };
     use std::{
         fs,
         path::PathBuf,
@@ -91,6 +103,20 @@ mod tests {
         assert_eq!(
             latest_log_path(&game_dir.0),
             game_dir.0.join("logs").join("latest.log")
+        );
+    }
+
+    #[test]
+    fn prefers_launcher_stdout_over_minecraft_latest_log() {
+        let game_dir = TestDirectory::new();
+        let logs = game_dir.0.join("logs");
+        fs::create_dir_all(&logs).expect("create logs");
+        fs::write(logs.join("latest.log"), "minecraft").expect("write minecraft log");
+        fs::write(logs.join("tanlauncher-launch.stdout.log"), "launcher")
+            .expect("write launcher log");
+        assert_eq!(
+            latest_launcher_log_path(&game_dir.0),
+            logs.join("tanlauncher-launch.stdout.log")
         );
     }
 

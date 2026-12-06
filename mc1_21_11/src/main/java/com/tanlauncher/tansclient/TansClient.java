@@ -30,7 +30,6 @@ import com.tanlauncher.tansclient.modules.utility.WaypointModule;
 import com.tanlauncher.tansclient.modules.visual.HitboxModule;
 import com.tanlauncher.tansclient.modules.visual.BlockOverlayModule;
 import com.tanlauncher.tansclient.ui.ModuleMenuScreen;
-import com.tanlauncher.tansclient.ui.BackgroundManager;
 import com.tanlauncher.tansclient.ui.PerformanceBenchmarkScreen;
 import com.tanlauncher.tansclient.ui.UiTheme;
 import com.tanlauncher.tansclient.util.LoadingTracker;
@@ -98,8 +97,6 @@ public final class TansClient implements ClientModInitializer {
         Path configDirectory = Minecraft.getInstance().gameDirectory.toPath()
                 .resolve("config")
                 .resolve("tansclient");
-        BackgroundManager.initialize(configDirectory);
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> BackgroundManager.close());
         launcherConfig = LauncherConfig.load(
                 configDirectory.resolve("launcher.json"),
                 LOGGER
@@ -464,7 +461,7 @@ public final class TansClient implements ClientModInitializer {
         return WaypointStore.currentContext(client).map(context -> {
             PERFORMANCE_BENCHMARK.start(
                     benchmarkIdentity(context),
-                    context.worldLabel() + " · " + context.dimensionId()
+                    context.worldLabel() + " - " + context.dimensionId()
             );
             return true;
         }).orElse(false);

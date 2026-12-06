@@ -2,6 +2,15 @@ plugins {
     id "net.fabricmc.fabric-loom-remap" version "1.17.21"
 }
 
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+def bundledModsFile = file("../gradle/bundled-mods.json")
+def bundledModsConfig = new JsonSlurper().parse(bundledModsFile)
+def bundledMods = bundledModsConfig.mods
+def bundledArtifacts = bundledMods + [bundledModsConfig.mod_menu]
+
 version = "${project.mod_version}+mc${project.minecraft_1_21_11}"
 group = project.maven_group
 
@@ -11,6 +20,7 @@ base {
 
 sourceSets {
     main {
+        resources.srcDirs = ["src/main/resources", "../spotify-overlay/src/main/resources"]
         def optimizedOverrides = [
                 "core/Module.java",
                 "core/ModuleManager.java",
@@ -24,7 +34,16 @@ sourceSets {
                 "modules/utility/WaypointModule.java",
                 "modules/visual/CursorScrollModule.java",
                 "ui/BackgroundManager.java",
+                "ui/BackgroundEditorScreen.java",
+                "ui/HtrOptionsScreen.java",
+                "ui/UiPreferencesScreen.java",
+                "ui/ThemeEditorScreen.java",
                 "ui/InstalledModsScreen.java",
+                "ui/KeybindManagerScreen.java",
+                "hud/HudEditorScreen.java",
+                "ui/ModMenuScreenOpener.java",
+                "ui/HtrTitleScreen.java",
+                "ui/HtrPauseScreen.java",
                 "ui/ModuleMenuScreen.java",
                 "ui/ModuleOptionsScreen.java",
                 "ui/UiScreenTheme.java",
@@ -35,6 +54,15 @@ sourceSets {
         tasks.register("syncOverlaySources", Sync) {
             from("../spotify-overlay/src/main/java")
             exclude optimizedOverrides
+            exclude(
+                    "com/tanlauncher/tansclient/mixin/MenuScreenRouterMixin.java",
+                    "com/tanlauncher/tansclient/mixin/OptionsScreenMixin.java",
+                    "com/tanlauncher/tansclient/mixin/GuiTextPreferencesMixin.java",
+                    "com/tanlauncher/tansclient/mixin/TextFieldThemeMixin.java",
+                    "com/tanlauncher/tansclient/mixin/LoadingOverlayMixin.java",
+                    "com/tanlauncher/tansclient/mixin/LoadingTransientScreenMixin.java",
+                    "com/tanlauncher/tansclient/mixin/ScreenThemeMixin.java"
+            )
             into(overlaySourcesDirectory)
         }
         java.srcDirs = ["src/main/java", overlaySourcesDirectory]
@@ -45,10 +73,11 @@ sourceSets {
                 "**/util/PerformanceHistoryStore.java",
                 "**/waypoint/Waypoint.java"
         )
-        resources.srcDirs = ["../spotify-overlay/src/main/resources"]
+        resources.srcDirs = ["src/main/resources", "../spotify-overlay/src/main/resources"]
     }
     test {
         java.srcDirs = ["src/test/java", "../spotify-overlay/src/test/java"]
+        java.exclude("**/ui/MenuPanelLayoutTest.java")
         resources.srcDirs = ["../spotify-overlay/src/test/resources"]
     }
 }
@@ -80,6 +109,58 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.register("downloadBundledMods") {
+    inputs.file(bundledModsFile)
+    outputs.files(bundledArtifacts.collect { mod ->
+        layout.buildDirectory.file("bundled-mods/${mod.filename}")
+    })
+    doLast {
+        def outputDirectory = layout.buildDirectory.dir("bundled-mods").get().asFile
+        outputDirectory.mkdirs()
+        bundledArtifacts.each { mod ->
+            def outputFile = new File(outputDirectory, mod.filename as String)
+            if (!outputFile.isFile()) {
+                new URI(mod.url as String).toURL().withInputStream { input ->
+                    outputFile.withOutputStream { output -> output << input }
+                }
+            }
+        }
+    }
+}
+
+tasks.register("verifyBundledModHashes") {
+    inputs.file(bundledModsFile)
+    dependsOn("downloadBundledMods")
+    doLast {
+        bundledArtifacts.each { mod ->
+            def artifact = layout.buildDirectory.file("bundled-mods/${mod.filename}").get().asFile
+            if (!artifact.isFile()) {
+                throw new GradleException("Could not download bundled mod ${mod.name}")
+            }
+            def digest = MessageDigest.getInstance("SHA-512")
+            def actual = artifact.withInputStream { stream ->
+                def buffer = new byte[8192]
+                def result
+                while ((result = stream.read(buffer)) != -1) {
+                    digest.update(buffer, 0, result)
+                }
+                digest.digest().encodeHex().toString()
+            }
+            if (!actual.equalsIgnoreCase(mod.sha512 as String)) {
+                throw new GradleException(
+                        "SHA-512 mismatch for ${mod.name}: expected ${mod.sha512}, got ${actual}"
+                )
+            }
+            logger.lifecycle("Verified bundled mod ${mod.name}: ${artifact.name}")
+        }
+    }
+}
+
+tasks.named("jar") {
+    dependsOn("verifyBundledModHashes")
+}
+
+
 tasks.withType(JavaCompile).configureEach {
     dependsOn("syncOverlaySources")
 }
@@ -87,22 +168,41 @@ tasks.withType(JavaCompile).configureEach {
 tasks.configureEach {
     if (name == "sourcesJar") {
         dependsOn("syncOverlaySources")
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 }
 
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_1_21_11
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from("../gradle/bundled-mods.json") {
+        into("assets/tansclient")
+        rename { "bundled-mods.json" }
+    }
     filesMatching("fabric.mod.json") {
         expand(
                 "version": project.version,
                 "minecraft_version": project.minecraft_1_21_11
         )
     }
+    doLast {
+        def metadataFile = file("${destinationDir}/fabric.mod.json")
+        def metadata = new JsonSlurper().parse(metadataFile)
+        metadata.jars = bundledArtifacts.collect { mod ->
+            ["file": "META-INF/jars/${mod.filename}".toString()]
+        }
+        metadataFile.text = JsonOutput.toJson(metadata)
+    }
 }
 
 jar {
     from(project(":common").sourceSets.main.output)
+    dependsOn("verifyBundledModHashes")
+    from(layout.buildDirectory.dir("bundled-mods")) {
+        into("META-INF/jars")
+        include "*.jar"
+    }
 }
 
 java {

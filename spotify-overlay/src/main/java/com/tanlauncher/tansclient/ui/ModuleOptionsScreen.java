@@ -62,7 +62,7 @@ public final class ModuleOptionsScreen extends Screen {
     private int hudScaleTrackLeft;
     private int hudScaleTrackRight;
     private Button hudVisibilityButton;
-    private HtrIconButton moveHudButton;
+    private Button designerButton;
     private HtrIconButton resetAllButton;
     private Button backButton;
     private EditBox searchBox;
@@ -98,8 +98,7 @@ public final class ModuleOptionsScreen extends Screen {
         panelLeft = 4 + sidebarWidth + HtrMenuSpacing.MD;
         panelWidth = this.width - panelLeft - 8;
         int descriptionWidth = panelWidth - (hasHudControls(module) ? 84 : 28);
-        moduleDescriptionLines = UiText.wrap(this.font, module.description(), descriptionWidth, 2);
-        int extraDescriptionLines = Math.max(0, moduleDescriptionLines.size() - 1);
+        moduleDescriptionLines = UiText.wrap(this.font, module.description(), descriptionWidth, 1);
         cardWidth = panelWidth;
         collapsedSections.putIfAbsent(OptionSection.HUD, true);
 
@@ -119,6 +118,7 @@ public final class ModuleOptionsScreen extends Screen {
                     UiTheme.text(ModuleMenuScreen.tabDisplayTitle(tab, tabWidth)),
                     button -> navigateToTab(tab),
                     () -> tab == ModuleMenuScreen.Tab.MODS, tab.icon());
+            tabButton.setTooltip(Tooltip.create(UiTheme.text(tab.title())));
             addRenderableWidget(tabButton);
         }
         HtrIconButton closeButton = new HtrIconButton(
@@ -140,14 +140,23 @@ public final class ModuleOptionsScreen extends Screen {
                 IconTexture.Icon.RESET, button -> resetModuleOptions());
         resetAllButton.setTooltip(Tooltip.create(UiTheme.text("Reset this module's options")));
         addRenderableWidget(resetAllButton);
-        int moveX = resetX - (hudModule ? 20 : 0);
+        int designerWidth = hudModule ? 70 : 0;
+        int moveX = resetX - designerWidth - HtrMenuSpacing.XS;
         if (hudModule) {
-            moveHudButton = new HtrIconButton(
-                    moveX, 41, 16, UiTheme.text("Edit HUD layout"),
-                    IconTexture.Icon.MOVE, button -> Minecraft.getInstance().setScreen(new HudEditorScreen(
-                            this, TansClient.modules(), TansClient.preferences(), save, TansClient.hudProfiles())));
-            moveHudButton.setTooltip(Tooltip.create(UiTheme.text("Move this HUD element")));
-            addRenderableWidget(moveHudButton);
+            int settingsWidth = 62;
+            int settingsX = moveX - settingsWidth - HtrMenuSpacing.XS;
+            ModuleMenuScreen.MenuChipButton settingsButton = new ModuleMenuScreen.MenuChipButton(
+                    settingsX, 41, settingsWidth, 18, UiTheme.text("SETTINGS"),
+                    button -> {}, () -> true, null);
+            designerButton = Button.builder(UiTheme.text("DESIGNER"), button ->
+                            Minecraft.getInstance().setScreen(new HudEditorScreen(
+                                    this, TansClient.modules(), TansClient.preferences(), save,
+                                    TansClient.hudProfiles())))
+                    .bounds(moveX, 41, designerWidth, 18)
+                    .tooltip(Tooltip.create(UiTheme.text("Open the HUD designer for this element.")))
+                    .build();
+            addRenderableWidget(settingsButton);
+            addRenderableWidget(designerButton);
             hudVisibilityButton = Button.builder(UiTheme.text(module.isEnabled() ? "ON" : "OFF"), button -> {
                         try {
                             module.setEnabled(!module.isEnabled());
@@ -161,12 +170,14 @@ public final class ModuleOptionsScreen extends Screen {
                     .tooltip(Tooltip.create(UiTheme.text("Show this HUD element")))
                     .build();
             addRenderableWidget(hudVisibilityButton);
-            hudScaleTop = 112 + extraDescriptionLines * (this.font.lineHeight + 2);
+            hudScaleTop = 104;
             hudScaleTrackLeft = panelLeft + 82;
             hudScaleTrackRight = panelLeft + panelWidth - 48;
         }
         int searchWidth = Math.min(104, Math.max(78, panelWidth / 3));
-        int searchRight = (hudModule ? moveX : resetX) - HtrMenuSpacing.XS;
+        int searchRight = (hudModule
+                ? moveX - 62 - HtrMenuSpacing.XS
+                : resetX) - HtrMenuSpacing.XS;
         searchTop = 42;
         searchBox = new EditBox(this.font, searchRight - searchWidth + 14, searchTop,
                 searchWidth - 14, 16, UiTheme.text("Search settings"));
@@ -836,12 +847,20 @@ public final class ModuleOptionsScreen extends Screen {
         }
 
         graphics.enableScissor(panelLeft, viewportTop, panelLeft + panelWidth, viewportBottom);
+        Component hoveredSettingTooltip = null;
         for (SettingWidgets row : visibleSettingWidgets) {
             int left = row.layoutLeft();
             int top = row.layoutTop();
             if (row.widgets().isEmpty() || !row.layoutVisible()
                     || top + ROW_HEIGHT <= viewportTop || top >= viewportBottom) {
                 continue;
+            }
+            int rowWidth = row.layoutWidth();
+            if ((row.setting() != null || row.keybind() != null)
+                    && mappedMouseX >= left && mappedMouseX < left + rowWidth
+                    && mappedMouseY >= top && mappedMouseY < top + ROW_HEIGHT) {
+                hoveredSettingTooltip = UiTheme.text(row.label()
+                        + (row.description().isBlank() ? "" : "\n" + row.description()));
             }
             graphics.drawString(this.font, UiTheme.text(UiText.clamp(
                             this.font, row.label(), settingLabelWidth(row))),
@@ -862,6 +881,12 @@ public final class ModuleOptionsScreen extends Screen {
                         trackRight + 4,
                         top + 3,
                         UiTheme.TEXT_SECONDARY, false);
+            } else if (row.keybind() != null) {
+                String conflicts = KeybindConflicts.describe(row.keybind().mapping());
+                if (!conflicts.isEmpty()) {
+                    hoveredSettingTooltip = UiTheme.text(row.keybind().label() + "\nConflict: " + conflicts
+                            + "\n" + row.keybind().description());
+                }
             }
         }
         graphics.disableScissor();
@@ -917,6 +942,9 @@ public final class ModuleOptionsScreen extends Screen {
         IconTexture.drawIcon(graphics, IconTexture.Icon.SEARCH,
                 searchBox.getX() - 8, searchBox.getY() + searchBox.getHeight() / 2, 10);
         MenuScale.pop(graphics);
+        if (hoveredSettingTooltip != null) {
+            graphics.setTooltipForNextFrame(hoveredSettingTooltip, mouseX, mouseY);
+        }
     }
 
     private float transitionProgress() {

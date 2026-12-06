@@ -1,9 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { useAppStore } from '../stores/appStore';
-import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
-import { LaunchLog } from './LaunchLog';
-import { MusicPlayer } from './MusicPlayer';
 import { AnimatedBackground } from './AnimatedBackground';
 import { UpdatePrompt } from './UpdatePrompt';
 import { UpdateBanner } from './UpdateBanner';
@@ -41,8 +38,6 @@ const screens = {
   profiles: lazy(() => import('../screens/ProfilesScreen').then((module) => ({ default: module.ProfilesScreen }))),
   settings: lazy(() => import('../screens/SettingsScreen').then((module) => ({ default: module.SettingsScreen }))),
   accounts: lazy(() => import('../screens/ProfilesScreen').then((module) => ({ default: module.ProfilesScreen }))),
-  textures: lazy(() => import('../screens/TexturesScreen').then((module) => ({ default: module.TexturesScreen }))),
-  mods: lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.ModsScreen }))),
   'find-mods': lazy(() => import('../screens/ModsScreen').then((module) => ({ default: module.FindModsScreen }))),
   stats: lazy(() => import('../screens/StatsScreen').then((module) => ({ default: module.StatsScreen }))),
   skins: lazy(() => import('../screens/SkinsScreen').then((module) => ({ default: module.SkinsScreen }))),
@@ -58,9 +53,11 @@ export function AppShell() {
     settings,
     onboarding,
     addLog,
-    isGameRunning,
     setIsGameRunning,
   } = useAppStore();
+  useEffect(() => {
+    setActiveTab('play');
+  }, [setActiveTab]);
   const ScreenComponent = screens[activeTab];
   const startupReadiness = useSyncExternalStore(
     subscribeStartupReadiness,
@@ -204,18 +201,6 @@ export function AppShell() {
   );
 
   useEffect(() => {
-    try {
-      localStorage.removeItem('tans-launcher-spotify');
-    } catch (error) {
-      addLog({
-        level: 'warn',
-        message: 'Could not remove an obsolete media preference',
-        context: { error: error instanceof Error ? error.message : String(error) },
-      });
-    }
-  }, [addLog]);
-
-  useEffect(() => {
     if (!isTauri()) return;
     let active = true;
     let unlisten: (() => void) | undefined;
@@ -347,7 +332,6 @@ export function AppShell() {
           <OnboardingOverlay />
         ) : (
           <div className="relative z-[var(--z-content)] flex h-full w-full overflow-hidden">
-            <Sidebar />
             <div className="flex flex-1 flex-col overflow-hidden">
               <TopBar />
               <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -358,13 +342,7 @@ export function AppShell() {
                     </Suspense>
                   </div>
                 </main>
-                <LaunchLog />
               </div>
-              {settings.music.showPlayer && !isGameRunning && (
-                <div className="shrink-0">
-                  <MusicPlayer />
-                </div>
-              )}
             </div>
           </div>
         )}

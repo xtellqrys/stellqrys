@@ -8,13 +8,11 @@ import { useAccountStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { useTexturePackStore } from '../stores/appStore';
-import { useMusicStore } from '../stores/appStore';
 import { Play, User, Box as Cube, Loader2, AlertCircle, CheckCircle, Plus, ChevronDown, Copy, FileText, Image, FolderOpen, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { LauncherNews } from '../components/LauncherNews';
 import { getPerformanceJvmArgs } from '../lib/performance';
 import { parseJvmArguments } from '../lib/performance';
 import { createHtrThemeConfig } from '../lib/themes';
@@ -23,26 +21,29 @@ import {
   getMinecraftVersion,
   getSupportedHtrVersion,
   getVersionedGameDirectory,
+  isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import { ensureHtrFabricProfile } from '../lib/htrClientSetup';
-import { getPerformancePackSettings, performancePackSelections } from '../lib/performancePack';
 import {
   authenticateOffline,
   authenticateMicrosoft,
   cancelGameLaunch,
+  finishLaunch,
+  writeLauncherLaunchLog,
+  quarantineIncompatibleBundledMods,
   getLatestCrashReport,
   getSystemInfo,
   getMinecraftDirectory,
-  getMediaGameBridge,
   launchGame,
   listLocalVersions,
   openVersionsFolder,
   openGameFolder,
   openLatestLog,
   detectJava,
+  ensureJava21,
+  getMinecraftReleaseArt,
   isMinecraftRunning,
-  installPerformancePack,
   showMessage,
   stopMinecraftGame,
 } from '../tauri-commands';
@@ -92,22 +93,6 @@ export function PlayScreen() {
   const activeAccount = accounts.find((account) => account.id === (activeProfile?.accountId || activeAccountId));
   const selectedMinecraftVersion = selectedVersionId ? getMinecraftVersion(selectedVersionId) : null;
   const enabledPacks = packs.filter(p => p.isEnabled && p.isValid);
-  const playerName = activeAccount?.profile?.name || activeAccount?.username || 'there';
-  const accountIsOnline = Boolean(
-    activeAccount &&
-    activeAccount.type !== 'offline' &&
-    activeAccount.accessToken &&
-    (!activeAccount.expiresAt || activeAccount.expiresAt > Date.now()) &&
-    navigator.onLine
-  );
-  const loaderName = selectedVersionId ? 'Fabric' : 'Not selected';
-  const memoryMax = activeProfile?.memory.max ?? settings.game.defaultMemory.max;
-  const memoryLabel = memoryMax >= 1024
-    ? `${(memoryMax / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`
-    : `${memoryMax} MB`;
-  const versionSummary = selectedVersionId
-    ? `Minecraft ${selectedMinecraftVersion} with Fabric`
-    : 'Select a version below';
 
   const showAccountMenu = activePopoverId === 'play-account';
   const showVersionMenu = activePopoverId === 'play-version';
@@ -118,12 +103,17 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launchErrorStage, setLaunchErrorStage] = useState<string>('Launch');
+  const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
   const launchedProfileIdRef = useRef<string | null>(null);
   const accountSelectorRef = useRef<HTMLButtonElement>(null);
   const versionSelectorRef = useRef<HTMLButtonElement>(null);
   const profileSelectorRef = useRef<HTMLButtonElement>(null);
+  const launchFlightRef = useRef(false);
+  const launchIdRef = useRef<string | null>(null);
+  const launchProgressMaxRef = useRef(0);
 
   useEffect(() => {
     if (!isTauri() || !settings.game.automaticMemory) return;
@@ -167,10 +157,61 @@ export function PlayScreen() {
   React.useEffect(() => {
     if (!isTauri()) return;
     let active = true;
+    let disposed = false;
+    void (async () => {
+      try {
+        const baseDirectory = activeProfile?.gameDir || settings.game.gameDirectory
+          || await getMinecraftDirectory();
+        const gameDir = getVersionedGameDirectory(baseDirectory, '1.21.11');
+        const quarantined = await quarantineIncompatibleBundledMods(gameDir, '1.21.11');
+        if (active && !disposed && quarantined.length > 0) {
+          addLog({
+            level: 'info',
+            message: 'Quarantined incompatible 1.21.11 bundled-mod copies',
+            context: { files: quarantined },
+          });
+        }
+      } catch (error) {
+        if (active) {
+          addLog({
+            level: 'warn',
+            message: 'Could not check incompatible bundled mods',
+            context: { error: error instanceof Error ? error.message : String(error) },
+          });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+      disposed = true;
+    };
+  }, [activeProfile?.gameDir, settings.game.gameDirectory, addLog]);
+  React.useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void getMinecraftReleaseArt()
+      .then((url) => {
+        if (active) setReleaseArtUrl(url);
+      })
+      .catch(() => {
+        if (active) setReleaseArtUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  React.useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
     let unlisten: (() => void) | undefined;
-    void listen<{ stage: string; progress: number }>('htr-launch-progress', ({ payload }) => {
-      if (!useAppStore.getState().launchCancelRequested) {
-        setLaunchProgress(payload);
+    void listen<{ stage: string; progress: number; launchId: string }>('htr-launch-progress', ({ payload }) => {
+      if (
+        !useAppStore.getState().launchCancelRequested
+        && payload.launchId === launchIdRef.current
+      ) {
+        const progress = Math.max(launchProgressMaxRef.current, payload.progress);
+        launchProgressMaxRef.current = progress;
+        setLaunchProgress({ stage: payload.stage, progress });
       }
     }).then((stopListening) => {
       if (active) unlisten = stopListening;
@@ -229,7 +270,7 @@ export function PlayScreen() {
     if (!getSupportedHtrVersion(versionId)) {
       showMessage({
         title: 'Unsupported Fabric Profile',
-        message: 'Choose a Fabric Loader profile for Minecraft 1.21.11 or 26.2.',
+        message: 'Choose a Fabric Loader profile for Minecraft 1.21.11.',
         kind: 'warning',
       });
       return;
@@ -264,6 +305,16 @@ export function PlayScreen() {
     }
   };
 
+  const setMonotonicLaunchProgress = (stage: string, progress: number) => {
+    const nextProgress = Math.max(launchProgressMaxRef.current, progress);
+    launchProgressMaxRef.current = nextProgress;
+    setLaunchErrorStage(stage);
+    setLaunchProgress({ stage, progress: nextProgress });
+    if (launchIdRef.current) {
+      void writeLauncherLaunchLog(launchIdRef.current, stage, `progress=${nextProgress}%`);
+    }
+  };
+
   const handleCancelLaunch = async () => {
     requestLaunchCancel();
     setLaunchProgress({ stage: 'Cancelling launch...', progress: launchProgress?.progress ?? 0 });
@@ -276,6 +327,34 @@ export function PlayScreen() {
     }
   };
 
+  const waitForLaunchOperation = async <T,>(
+    operation: Promise<T>,
+    timeoutMs: number,
+    timeoutMessage: string,
+  ): Promise<T> => {
+    let timeoutId: number | undefined;
+    let cancelCheckId: number | undefined;
+    const cancellation = new Promise<never>((_, reject) => {
+      cancelCheckId = window.setInterval(() => {
+        if (useAppStore.getState().launchCancelRequested) {
+          reject(new Error('Launch cancelled.'));
+        }
+      }, 200);
+    });
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = window.setTimeout(() => {
+        void cancelGameLaunch().catch(() => undefined);
+        reject(new Error(timeoutMessage));
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([operation, cancellation, timeout]);
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (cancelCheckId !== undefined) window.clearInterval(cancelCheckId);
+    }
+  };
+
   const getActiveGameDirectory = async (): Promise<string> => {
     if (!selectedVersionId) throw new Error('Select a Minecraft version first.');
     const baseDirectory = activeProfile?.gameDir || settings.game.gameDirectory
@@ -284,7 +363,7 @@ export function PlayScreen() {
   };
 
   const handleLaunch = async () => {
-    if (isLaunching || isGameRunning) return;
+    if (launchFlightRef.current || isLaunching || isGameRunning) return;
     const throwIfLaunchCancelled = () => {
       if (useAppStore.getState().launchCancelRequested) {
         throw new Error('Launch cancelled.');
@@ -302,19 +381,45 @@ export function PlayScreen() {
     if (!getSupportedHtrVersion(selectedVersionId)) {
       showMessage({
         title: 'Fabric Profile Required',
-        message: 'Select a Fabric Loader profile for Minecraft 1.21.11 or 26.2 before launching.',
+        message: isUnsupportedSavedProfile(selectedVersionId)
+          ? 'This profile uses an unsupported Minecraft version. It was kept unchanged and cannot be launched.'
+          : 'Select a Fabric Loader profile for Minecraft 1.21.11 before launching.',
         kind: 'warning',
       });
       return;
     }
 
+    const prelaunchSupportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
+    if (prelaunchSupportedHtrVersion) {
+      try {
+        const prelaunchGameDir = await getActiveGameDirectory();
+        await quarantineIncompatibleBundledMods(
+          prelaunchGameDir,
+          prelaunchSupportedHtrVersion.minecraftVersion,
+        );
+      } catch (error) {
+        addLog({
+          level: 'warn',
+          message: 'Could not run pre-launch bundled mod compatibility check',
+          context: { error: error instanceof Error ? error.message : String(error) },
+        });
+      }
+    }
+
+    launchFlightRef.current = true;
+    const launchId = crypto.randomUUID();
+    launchIdRef.current = launchId;
+    void writeLauncherLaunchLog(launchId, 'Frontend launch', 'started');
+    launchProgressMaxRef.current = 0;
     setIsLaunching(true);
     setLaunchError(null);
     clearLaunchCancelRequest();
-    setLaunchProgress({ stage: 'Preparing your session...', progress: 0 });
+    setMonotonicLaunchProgress('Preparing your session...', 0);
     addLog({ level: 'info', message: 'Starting game launch', context: { account: activeAccount.username, version: selectedVersionId } });
 
     try {
+      setMonotonicLaunchProgress('Checking access', 5);
+      throwIfLaunchCancelled();
       // [FIXED] Refresh expired or non-persisted Microsoft tokens before starting Java.
       let accountForLaunch = activeAccount;
       if (
@@ -333,8 +438,16 @@ export function PlayScreen() {
       const gameDir = await getActiveGameDirectory();
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
+      setMonotonicLaunchProgress(
+        supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
+        8,
+      );
       const javaPath = supportedHtrVersion
-        ? settings.game.javaPath || ''
+        ? await waitForLaunchOperation(
+            ensureJava21(settings.game.javaPath || undefined),
+            90_000,
+            'Java 21 preparation timed out. Check your internet connection and retry.',
+          )
         : settings.game.javaPath || (await detectJava())[0] || '';
       throwIfLaunchCancelled();
       if (!javaPath && !supportedHtrVersion) {
@@ -350,82 +463,6 @@ export function PlayScreen() {
       ];
       const memory = activeProfile?.memory || settings.game.defaultMemory;
 
-      const performancePack = getPerformancePackSettings(activeProfile);
-      if (performancePack.enabled) {
-        setLaunchProgress({ stage: 'Checking Performance Pack compatibility…', progress: 12 });
-        try {
-          const supported = getSupportedHtrVersion(selectedVersionId);
-          if (!supported) throw new Error('The selected Fabric profile is not supported.');
-          const results = await installPerformancePack(
-            gameDir,
-            supported.minecraftVersion,
-            supported.loaderVersion,
-            performancePackSelections(performancePack),
-          );
-          const installedCount = results.filter((result) =>
-            result.status === 'installed' || result.status === 'cached'
-          ).length;
-          const unavailable = results.filter((result) =>
-            result.status === 'skipped' || result.status === 'failed'
-          );
-          addLog({
-            level: unavailable.length > 0 ? 'warn' : 'info',
-            message: `Performance Pack checked: ${installedCount} mod(s) ready`,
-            context: { results },
-          });
-          if (unavailable.length > 0) {
-            await showMessage({
-              title: 'Performance Pack Partially Available',
-              message: unavailable
-                .map((result) => `${result.name}: ${result.message || result.status}`)
-                .join('\n'),
-              kind: 'warning',
-            });
-          }
-          throwIfLaunchCancelled();
-        } catch (error) {
-          throwIfLaunchCancelled();
-          const message = error instanceof Error ? error.message : String(error);
-          addLog({
-            level: 'warn',
-            message: 'Performance Pack could not be refreshed; launching without changing existing mods',
-            context: { error: message },
-          });
-          await showMessage({
-            title: 'Performance Pack Warning',
-            message: `${message}\nMinecraft will continue launching.`,
-            kind: 'warning',
-          });
-        }
-      }
-
-      if (
-        selectedVersionId.startsWith('fabric-loader-') &&
-        selectedVersionId.endsWith('-1.21.11')
-      ) {
-        try {
-          const bridge = await getMediaGameBridge(gameDir, selectedVersionId);
-          throwIfLaunchCancelled();
-          jvmArgs.push(
-            `-Dtanslauncher.media.port=${bridge.port}`,
-            `-Dtanslauncher.media.token=${bridge.token}`,
-          );
-        } catch (error) {
-          throwIfLaunchCancelled();
-          const mediaError = error instanceof Error ? error.message : String(error);
-          addLog({
-            level: 'warn',
-            message: 'Windows media controls could not be prepared',
-            context: { error: mediaError },
-          });
-          await showMessage({
-            title: 'HTR Media Player HUD',
-            message: `The game will launch without Windows media controls. ${mediaError}`,
-            kind: 'warning',
-          });
-        }
-      }
-
       throwIfLaunchCancelled();
       const htrTheme = createHtrThemeConfig(
         settings.theme,
@@ -434,24 +471,41 @@ export function PlayScreen() {
         settings.solidMode,
         settings.reduceMotion,
       );
-      const result = await launchGame({
-        account: accountForLaunch,
-        versionId: selectedVersionId,
-        gameDir,
-        profileName: activeProfile?.name || 'Default',
-        javaPath,
-        jvmArgs,
-        memory,
-        resolution: activeProfile?.resolution,
-        resourcePacks: enabledPacks.map(p => p.path),
-        htrTheme,
-        applyLauncherTheme: settings.game.applyLauncherTheme,
-        offlineSkinVariant: accountForLaunch.type === 'offline' && accountForLaunch.localSkin
-          ? accountForLaunch.localSkin.variant
-          : undefined,
-      });
+      setMonotonicLaunchProgress('Preparing launch...', 82);
+      const result = await waitForLaunchOperation(
+        launchGame({
+          launchId,
+          account: accountForLaunch,
+          versionId: selectedVersionId,
+          gameDir,
+          profileName: activeProfile?.name || 'Default',
+          javaPath,
+          jvmArgs,
+          memory,
+          resolution: activeProfile?.resolution,
+          resourcePacks: enabledPacks.map(p => p.path),
+          htrTheme,
+          applyLauncherTheme: settings.game.applyLauncherTheme,
+          modMenu: activeProfile?.modMenu === true,
+          offlineSkinVariant: accountForLaunch.type === 'offline' && accountForLaunch.localSkin
+            ? accountForLaunch.localSkin.variant
+            : undefined,
+        }),
+        300_000,
+        'Minecraft preparation timed out. Cancel and retry, or check your network and Java configuration.',
+      );
+
+      if (!result || typeof result !== 'object') {
+        throw new Error(
+          'The launcher did not return a launch result. Minecraft may still be starting. Wait briefly, then retry.',
+        );
+      }
 
       if (result.success) {
+        void writeLauncherLaunchLog(launchId, 'Frontend launch', 'success');
+        await finishLaunch(launchId).catch(() => undefined);
+        launchFlightRef.current = false;
+        launchIdRef.current = null;
         clearLaunchCancelRequest();
         launchedProfileIdRef.current = activeProfileId;
         setIsGameRunning(true);
@@ -462,11 +516,8 @@ export function PlayScreen() {
           });
         }
         addLog({ level: 'info', message: 'Game launched successfully', context: { pid: result.pid } });
-        setLaunchProgress({ stage: 'Game started!', progress: 100 });
+        setMonotonicLaunchProgress('Game started!', 100);
 
-        if (settings.music.autoPauseOnLaunch) {
-          useMusicStore.getState().setPlaying(false);
-        }
 
         setTimeout(() => {
           setIsLaunching(false);
@@ -487,6 +538,14 @@ export function PlayScreen() {
         throw new Error(result.error || 'Launch failed');
       }
     } catch (error) {
+      void writeLauncherLaunchLog(
+        launchId,
+        launchErrorStage || 'Frontend launch',
+        `failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      await finishLaunch(launchId).catch(() => undefined);
+      launchFlightRef.current = false;
+      launchIdRef.current = null;
       const message = error instanceof Error
         ? error.message
         : typeof error === 'string'
@@ -497,6 +556,7 @@ export function PlayScreen() {
       if (useAppStore.getState().launchCancelRequested || message.toLowerCase().includes('launch cancelled')) {
         addLog({ level: 'info', message: 'Game launch cancelled' });
       } else {
+        setLaunchErrorStage(launchProgress?.stage || launchErrorStage);
         setLaunchError(message);
         addLog({ level: 'error', message: `Launch failed: ${message}`, context: { error: message } });
         setLaunchLogExpanded(true);
@@ -593,6 +653,7 @@ export function PlayScreen() {
       application: '.gg/htrdx',
       capturedAt: new Date().toISOString(),
       platform: navigator.userAgent,
+      stage: launchErrorStage,
       error: launchError,
       recentLogs: logs.slice(-100).map(({ timestamp, level, message, context }) => ({
         timestamp: new Date(timestamp).toISOString(),
@@ -763,6 +824,28 @@ export function PlayScreen() {
 
   return (
     <div className="play-screen max-w-7xl mx-auto space-y-5 animate-in">
+      {launchError && createPortal(
+        <div className="launch-experience-overlay" role="alert" aria-live="assertive">
+          <div className="launch-experience-card">
+            <p className="launch-experience-brand">.GG/HTRDX</p>
+            <h2 className="launch-experience-title">Launch failed</h2>
+            <p className="launch-experience-stage">{launchErrorStage}</p>
+            <p className="max-w-md break-words text-caption text-text-muted">{launchError}</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
+                Retry
+              </button>
+              <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleCopyFailureDiagnostics()}>
+                Copy details
+              </button>
+              <button type="button" className="btn-ghost px-3 py-1.5 text-caption" onClick={() => setLaunchError(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
       {isLaunching && launchProgress && createPortal(
         <div className="launch-experience-overlay" role="status" aria-live="polite">
           <div className="launch-experience-card">
@@ -807,35 +890,82 @@ export function PlayScreen() {
         </div>,
         document.body
       )}
-      <section className="play-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-8">
-        <div className="relative z-10">
-          <p className="play-section-label">Dashboard</p>
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-            <h1 className="flex items-center gap-2 text-2xl font-semibold leading-tight sm:text-3xl">
-              <span>
-                Welcome back,{' '}
-                <span className="play-welcome-name inline-block max-w-[min(48vw,25rem)] truncate align-bottom" title={playerName}>
-                  {playerName}
-                </span>
-              </span>
-            </h1>
-            <div className="play-status-row flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-online={accountIsOnline}>
-              <span className={`h-2 w-2 rounded-full ${accountIsOnline ? 'bg-success' : 'bg-text-subtle'}`} aria-hidden="true" />
-              <span>{activeAccount ? (accountIsOnline ? 'Online account' : 'Offline account') : 'No account selected'}</span>
-              <span className="text-text-subtle" aria-hidden="true">·</span>
-              <span className="max-w-full truncate">{versionSummary}</span>
-              {activeProfile && (
-                <>
-                  <span className="text-text-subtle" aria-hidden="true">·</span>
-                  <span className="max-w-40 truncate" title={activeProfile.name}>{activeProfile.name}</span>
-                </>
-              )}
-            </div>
+      <section
+        className="play-home-hero relative isolate overflow-hidden rounded-xl p-6 sm:p-9"
+        style={releaseArtUrl ? { backgroundImage: `url("${releaseArtUrl}")`, backgroundPosition: 'center', backgroundSize: 'cover' } : undefined}
+      >
+        <div className="play-home-hero__overlay absolute inset-0" aria-hidden="true" />
+        <div className="relative z-10 max-w-xl">
+          <p className="play-section-label">Selected profile</p>
+          <h1 className="mt-3 text-3xl font-semibold leading-tight sm:text-5xl">
+            {activeProfile?.name || '1.21.11 Fabric'}
+          </h1>
+          <p className="mt-2 text-body text-text-muted">Minecraft 1.21.11 · Fabric</p>
+          <div className="mt-6 flex items-center gap-2">
+            <button
+              type="button"
+              data-launch-game
+              className="btn-primary h-12 px-7"
+              onClick={() => void handleLaunch()}
+              disabled={isLaunching || isGameRunning}
+            >
+              <Play className="mr-2 h-4 w-4" />
+              {isLaunching ? 'Launching…' : isGameRunning ? 'Running' : 'Launch'}
+            </button>
+            <button
+              type="button"
+              className="btn-icon h-12 w-12"
+              aria-label="Open profile settings"
+              title="Profile settings"
+              onClick={() => {
+                if (activeProfile) setActiveProfile(activeProfile.id);
+                setActiveTab('profiles');
+              }}
+            >
+              <SettingsIcon className="h-5 w-5" />
+            </button>
           </div>
         </div>
       </section>
 
-      <div className="play-dashboard-grid grid gap-5">
+      <section aria-labelledby="profile-cards-heading" className="space-y-3">
+        <h2 id="profile-cards-heading" className="play-section-label">Profiles</h2>
+        <div className="play-profile-card-row">
+          {profiles.map((profile) => (
+            <button
+              type="button"
+              key={profile.id}
+              className={`play-profile-card ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
+              onClick={() => setActiveProfile(profile.id)}
+            >
+              <span
+                className="play-profile-card__art"
+                aria-hidden="true"
+                style={releaseArtUrl ? {
+                  backgroundImage: `linear-gradient(135deg, rgb(10 8 20 / 8%), rgb(10 8 20 / 24%)), url("${releaseArtUrl}")`,
+                  backgroundPosition: 'center',
+                  backgroundSize: 'cover',
+                } : undefined}
+              />
+              <span className="min-w-0">
+                <span className="block truncate text-body font-semibold">{profile.name}</span>
+                <span className="block text-caption text-text-muted">Minecraft 1.21.11 · Fabric</span>
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="play-profile-card play-profile-card--add"
+            onClick={() => setActiveTab('profiles')}
+            aria-label="Create profile"
+          >
+            <Plus className="h-5 w-5" />
+            <span className="text-caption font-semibold">Create profile</span>
+          </button>
+        </div>
+      </section>
+
+      <div className="play-dashboard-grid hidden" aria-hidden="true">
         <div className="play-primary-column space-y-4">
           <div className="play-selectors grid gap-4">
             <div className="glass-surface relative min-w-0 rounded-lg p-4">
@@ -1125,7 +1255,7 @@ export function PlayScreen() {
                       </div>
                     ) : (
                       <p className="py-2 text-caption text-text-subtle">
-                        No compatible Fabric profiles are installed. Use a recommended profile above to set up Minecraft 1.21.11 or 26.2.
+                        No compatible Fabric profiles are installed. Use the recommended profile above to set up Minecraft 1.21.11.
                       </p>
                     )}
                 </div>
@@ -1386,28 +1516,6 @@ export function PlayScreen() {
                 </div>
               </div>
             )}
-            {launchError && (
-              <div className="rounded-md border border-danger/50 bg-danger-muted p-3" role="alert">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-text">Launch failed</p>
-                    <p className="mt-1 break-words text-caption text-text-muted">{launchError}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => setLaunchLogExpanded(true)}>
-                    View logs
-                  </button>
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleCopyFailureDiagnostics()}>
-                    Copy diagnostics
-                  </button>
-                  <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
-                    Retry
-                  </button>
-                </div>
-              </div>
-            )}
           </section>
 
           <div className="flex flex-wrap gap-2" aria-label="Game troubleshooting shortcuts">
@@ -1455,19 +1563,9 @@ export function PlayScreen() {
           )}
         </div>
 
-        <section className="play-glance glass-surface" aria-labelledby="play-glance-title">
-          <h2 id="play-glance-title" className="play-section-label">At a glance</h2>
-          <dl>
-            <div><dt>Instances</dt><dd>{profiles.length}</dd></div>
-            <div><dt>Memory</dt><dd>{memoryLabel}</dd></div>
-            <div><dt>Loader</dt><dd>{loaderName}</dd></div>
-            <div><dt>Client</dt><dd>{selectedVersionId || 'Not selected'}</dd></div>
-          </dl>
-        </section>
 
       </div>
 
-      <LauncherNews feedUrl={settings.newsFeedUrl} />
 
     </div>
   );

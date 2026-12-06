@@ -205,8 +205,7 @@ public abstract class HudModule extends Module {
     }
 
     public static float apparentScale(Minecraft client, float preferenceScale) {
-        double guiScale = client.getWindow().getGuiScale();
-        return preferenceScale / (float) Math.max(1.0, guiScale);
+        return Math.max(MIN_SCALE, Math.min(MAX_SCALE, preferenceScale));
     }
 
     public final int renderedWidth(Minecraft client) {

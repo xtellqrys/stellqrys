@@ -542,7 +542,7 @@ fn transfer(
     }
     let client = Client::builder()
         .user_agent("HTRLauncher/1.0.20")
-        .timeout(Duration::from_secs(300))
+        .timeout(Duration::from_secs(60))
         .redirect(Policy::none())
         .build()
         .map_err(|error| format!("Could not initialize download client: {error}"))?;

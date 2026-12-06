@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
-import { detectJava, getMinecraftDirectory, getSystemInfo, regenerateLauncherThemePack, selectDirectory, showMessage, saveFile, selectFile, readFileText, writeFileText } from '../tauri-commands';
+import { detectJava21, getMinecraftDirectory, getSystemInfo, regenerateLauncherThemePack, selectDirectory, showMessage, saveFile, selectFile, readFileText, writeFileText } from '../tauri-commands';
 import { Save, Loader2, FolderOpen, Trash2, RefreshCw, Download, Upload, CheckCircle, Copy } from 'lucide-react';
 import type { AppSettings } from '../types';
 import { normalizeTheme, themeOptions } from '../lib/themes';
@@ -15,7 +15,6 @@ const isAppSettings = (value: unknown): value is AppSettings => {
   if (!value || typeof value !== 'object') return false;
   const settings = value as Record<string, unknown>;
   const game = settings.game as Record<string, unknown> | undefined;
-  const music = settings.music as Record<string, unknown> | undefined;
   const window = settings.window as Record<string, unknown> | undefined;
   const background = settings.background as Record<string, unknown> | undefined;
   const memory = game?.defaultMemory as Record<string, unknown> | undefined;
@@ -48,10 +47,6 @@ const isAppSettings = (value: unknown): value is AppSettings => {
     (background.middleColor === undefined || isHexColor(background.middleColor)) &&
     (background.angle === undefined ||
       (typeof background.angle === 'number' && background.angle >= 0 && background.angle <= 360)) &&
-    !!music && typeof music.enabled === 'boolean' && typeof music.volume === 'number' &&
-    (music.showPlayer === undefined || typeof music.showPlayer === 'boolean') &&
-    typeof music.trackId === 'string' && typeof music.autoPauseOnLaunch === 'boolean' &&
-    typeof music.autoPauseOnHidden === 'boolean' &&
     !!game && typeof game.javaPath === 'string' && typeof game.customJvmArgs === 'string' &&
     typeof game.gameDirectory === 'string' && !!memory &&
     typeof memory.min === 'number' && typeof memory.max === 'number' &&
@@ -195,7 +190,7 @@ export function SettingsScreen() {
     setIsDetectingJava(true);
     setJavaDetectionError(null);
     try {
-      const paths = await detectJava();
+      const paths = await detectJava21();
       setJavaPaths(paths);
       const currentPath = useAppStore.getState().settings.game.javaPath;
       const matchingPath = paths.find((path) =>
@@ -316,7 +311,6 @@ export function SettingsScreen() {
         discordRichPresenceEnabled: true,
         newsFeedUrl: '',
         background: { type: 'theme', value: 'midnight' },
-        music: { enabled: true, showPlayer: true, volume: 0.5, trackId: 'default', autoPauseOnLaunch: true, autoPauseOnHidden: true },
         game: {
           javaPath: '',
           automaticMemory: true,
@@ -380,10 +374,6 @@ export function SettingsScreen() {
         backgroundSpeed: config.backgroundSpeed ?? 45,
         lowPowerMode: config.lowPowerMode ?? false,
         showStartupAnimation: config.showStartupAnimation ?? true,
-        music: {
-          ...config.music,
-          showPlayer: config.music.showPlayer ?? true,
-        },
         background: {
           ...config.background,
           middleColor: config.background.middleColor ?? backgroundMiddle,
@@ -761,77 +751,13 @@ export function SettingsScreen() {
             <span>
               <span className="block font-medium">Enable Discord Rich Presence</span>
               <span className="text-caption text-text-muted">
-                Presence reconnects automatically when Discord starts. Discord must be running to display it.
+                Discord presence stops without background polling when Discord is unavailable.
+                Start Discord and toggle this setting or open the game to retry.
               </span>
             </span>
           </label>
         </section>
 
-        <section id="settings-audio" className="scroll-mt-6 space-y-5 border-b border-border pb-7 last:border-0 last:pb-0">
-          <h2 className="text-title font-semibold">Music</h2>
-
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.music.showPlayer}
-                onChange={(event) => updateSettings({ music: { ...settings.music, showPlayer: event.target.checked } })}
-                className="h-4 w-4 accent-primary rounded"
-              />
-              <span>Show media player</span>
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.music.enabled}
-                onChange={(e) => updateSettings({ music: { ...settings.music, enabled: e.target.checked } })}
-                className="h-4 w-4 accent-primary rounded"
-              />
-              <span>Enable background music</span>
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.music.autoPauseOnLaunch}
-                onChange={(e) => updateSettings({ music: { ...settings.music, autoPauseOnLaunch: e.target.checked } })}
-                className="h-4 w-4 accent-primary rounded"
-              />
-              <span>Auto-pause on game launch</span>
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.music.autoPauseOnHidden}
-                onChange={(e) => updateSettings({ music: { ...settings.music, autoPauseOnHidden: e.target.checked } })}
-                className="h-4 w-4 accent-primary rounded"
-              />
-              <span>Auto-pause when app is hidden</span>
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="default-music-volume" className="label">Default volume: {Math.round(settings.music.volume * 100)}%</label>
-            <input
-              id="default-music-volume"
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={settings.music.volume}
-              onChange={(e) => updateSettings({ music: { ...settings.music, volume: parseFloat(e.target.value) } })}
-              className="w-full h-1 appearance-none bg-border rounded-full accent-primary"
-            />
-          </div>
-        </section>
 
         <section className="scroll-mt-6 space-y-3 border-b border-border pb-7 last:border-0 last:pb-0">
           <div>

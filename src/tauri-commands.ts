@@ -8,8 +8,6 @@ import type {
   DownloadItem,
   GameVersion,
   IntegrityReport,
-  MediaBridgeConfig,
-  SystemMediaState,
 } from './types/index';
 import type { HtrThemeConfig } from './lib/themes';
 
@@ -86,6 +84,7 @@ export async function regenerateLauncherThemePack(
 }
 
 export async function launchGame(options: {
+  launchId: string;
   account: Account;
   versionId: string;
   gameDir: string;
@@ -98,6 +97,7 @@ export async function launchGame(options: {
   htrTheme: HtrThemeConfig;
   applyLauncherTheme: boolean;
   offlineSkinVariant?: 'classic' | 'slim';
+  modMenu?: boolean;
 }): Promise<{ success: boolean; pid?: number; error?: string }> {
   return invokeNative('launch_game', options);
 }
@@ -142,6 +142,28 @@ export async function cancelGameLaunch(): Promise<void> {
   return invokeNative('cancel_launch');
 }
 
+export async function quarantineIncompatibleBundledMods(
+  gameDir: string,
+  minecraftVersion: string,
+): Promise<string[]> {
+  return invokeNative('quarantine_incompatible_bundled_mods', {
+    gameDir,
+    minecraftVersion,
+  });
+}
+
+export async function finishLaunch(launchId: string): Promise<void> {
+  return invokeNative('finish_launch', { launchId });
+}
+
+export async function writeLauncherLaunchLog(
+  launchId: string,
+  stage: string,
+  outcome: string,
+): Promise<void> {
+  return invokeNative('write_launcher_launch_log', { launchId, stage, outcome });
+}
+
 export async function openVersionsFolder(gameDir: string): Promise<void> {
   return invokeNative('open_versions_folder', { gameDir });
 }
@@ -170,27 +192,6 @@ export async function repairMinecraftFiles(versionId: string, gameDir: string): 
   return invokeNative('repair_minecraft_files', { versionId, gameDir });
 }
 
-export async function getMediaGameBridge(
-  gameDir: string,
-  versionId: string,
-): Promise<MediaBridgeConfig> {
-  return invokeNative('media_get_game_bridge', { gameDir, versionId });
-}
-
-export async function getSystemMediaState(artworkKey = ''): Promise<SystemMediaState> {
-  return invokeNative('media_get_state', { artworkKey });
-}
-
-export async function selectSystemMediaSource(sourceId: string): Promise<SystemMediaState> {
-  return invokeNative('media_select_source', { sourceId });
-}
-
-export async function sendSystemMediaCommand(
-  action: 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek',
-  positionMs?: number,
-): Promise<void> {
-  return invokeNative('media_send_command', { action, positionMs: positionMs ?? null });
-}
 
 // [ADDED] Prepare Mojang metadata, client, libraries, natives, and assets before selecting a version.
 export async function prepareMinecraftVersion(versionId: string, gameDir: string): Promise<boolean> {
@@ -199,6 +200,18 @@ export async function prepareMinecraftVersion(versionId: string, gameDir: string
 
 export async function detectJava(): Promise<string[]> {
   return invokeNative('detect_java');
+}
+
+export async function detectJava21(): Promise<string[]> {
+  return invokeNative('detect_java21');
+}
+
+export async function ensureJava21(preferredJava?: string): Promise<string> {
+  return invokeNative('ensure_java21', { preferredJava: preferredJava || null });
+}
+
+export async function getMinecraftReleaseArt(): Promise<string> {
+  return invokeNative('get_minecraft_release_art');
 }
 
 export interface SystemInfo {
@@ -217,6 +230,22 @@ export async function validateTexturePack(path: string): Promise<{ isValid: bool
 
 export async function copyTexturePackToGameDir(sourcePath: string, gameDir: string): Promise<string> {
   return invokeNative('copy_texture_pack', { sourcePath, gameDir });
+}
+
+export interface MinecraftMapInfo {
+  name: string;
+}
+
+export async function listMaps(gameDir: string): Promise<MinecraftMapInfo[]> {
+  return invokeNative('list_maps', { gameDir });
+}
+
+export async function copyMapFolder(sourcePath: string, gameDir: string): Promise<string> {
+  return invokeNative('copy_map_folder', { sourcePath, gameDir });
+}
+
+export async function openMapsFolder(gameDir: string): Promise<void> {
+  return invokeNative('open_maps_folder', { gameDir });
 }
 
 // [ADDED] Resource-pack state is managed by Rust so options.txt updates are atomic.
@@ -267,13 +296,23 @@ export interface PerformancePackResult {
   message?: string;
 }
 
+export async function listBundledDuplicateFiles(gameDir: string): Promise<string[]> {
+  return invokeNative('list_bundled_duplicate_files', { gameDir });
+}
+
+export async function removeBundledDuplicateFiles(gameDir: string): Promise<string[]> {
+  return invokeNative('remove_bundled_duplicate_files', { gameDir });
+}
+
 export async function installPerformancePack(
   gameDir: string,
   minecraftVersion: string,
   fabricLoaderVersion: string,
   selections: Array<{ key: string; enabled: boolean }>,
+  launchId?: string,
 ): Promise<PerformancePackResult[]> {
   return invokeNative('install_performance_pack', {
+    launchId: launchId || null,
     gameDir,
     minecraftVersion,
     fabricLoaderVersion,

@@ -16,18 +16,6 @@ pub fn store_refresh_token(account_id: &str, token: &str) -> Result<(), String> 
         .map_err(|_| "Could not securely store the Microsoft refresh token.".to_string())
 }
 
-#[cfg(windows)]
-pub fn remove_legacy_media_credential() -> Result<(), String> {
-    let entry = keyring::Entry::new(SERVICE, "spotify-refresh-token")
-        .map_err(|_| "Could not access Windows Credential Manager.".to_string())?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err(
-            "Could not remove an obsolete media credential from Windows Credential Manager.".into(),
-        ),
-    }
-}
-
 #[cfg(not(windows))]
 pub fn ensure_available() -> Result<(), String> {
     Err("Microsoft sign-in requires a supported operating-system credential store; this build currently enables Windows Credential Manager only.".into())
@@ -54,9 +42,4 @@ pub fn store_refresh_token(_account_id: &str, _token: &str) -> Result<(), String
 #[cfg(not(windows))]
 pub fn refresh_token(_account_id: &str) -> Result<Option<String>, String> {
     Ok(None)
-}
-
-#[cfg(not(windows))]
-pub fn remove_legacy_media_credential() -> Result<(), String> {
-    Ok(())
 }

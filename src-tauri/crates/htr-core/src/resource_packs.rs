@@ -13,6 +13,12 @@ pub struct ResourcePackInfo {
     pub enabled: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MapInfo {
+    pub name: String,
+}
+
 pub fn list(game_dir: &str) -> Result<Vec<ResourcePackInfo>, String> {
     let game = checked_game_dir(game_dir)?;
     let directory = game.join("resourcepacks");
@@ -63,6 +69,86 @@ pub fn set_enabled(game_dir: &str, filename: &str, enabled: bool) -> Result<(), 
         disabled.push(option_name);
     }
     write_pack_options(&game, &active, &disabled)
+}
+
+pub fn list_maps(game_dir: &str) -> Result<Vec<MapInfo>, String> {
+    let game = checked_game_dir(game_dir)?;
+    let saves = game.join("saves");
+    if !saves.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut maps = Vec::new();
+    for entry in fs::read_dir(&saves).map_err(|error| format!("Could not list maps: {error}"))? {
+        let entry = entry.map_err(|error| format!("Could not read map entry: {error}"))?;
+        let path = entry.path();
+        if path.is_dir() && path.join("level.dat").is_file() {
+            if let Some(name) = path.file_name().and_then(|value| value.to_str()) {
+                maps.push(MapInfo {
+                    name: name.to_string(),
+                });
+            }
+        }
+    }
+    maps.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    Ok(maps)
+}
+
+pub fn copy_map_folder(source_path: &str, game_dir: &str) -> Result<String, String> {
+    let source = PathBuf::from(source_path);
+    if !source.is_dir() {
+        return Err("Map source must be a Minecraft world folder.".into());
+    }
+    if !source.join("level.dat").is_file() {
+        return Err("That folder is not a Minecraft map: level.dat was not found.".into());
+    }
+    let name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| valid_filename(value))
+        .ok_or_else(|| "Map folder name is not safe to copy.".to_string())?;
+    let game = checked_game_dir(game_dir)?;
+    let saves = game.join("saves");
+    fs::create_dir_all(&saves)
+        .map_err(|error| format!("Could not create saves directory: {error}"))?;
+    let destination = saves.join(name);
+    if destination.exists() {
+        return Err(
+            "A map with this folder name already exists. Rename or remove it before copying."
+                .into(),
+        );
+    }
+    copy_directory_without_symlinks(&source, &destination)
+        .map_err(|error| format!("Could not copy map folder: {error}"))?;
+    Ok(destination.to_string_lossy().into_owned())
+}
+
+fn copy_directory_without_symlinks(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::create_dir(destination).map_err(|error| format!("Could not create map folder: {error}"))?;
+    for entry in
+        fs::read_dir(source).map_err(|error| format!("Could not read map folder: {error}"))?
+    {
+        let entry = entry.map_err(|error| format!("Could not read map entry: {error}"))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("Could not inspect map entry: {error}"))?;
+        if file_type.is_symlink() {
+            let _ = fs::remove_dir_all(destination);
+            return Err("Map folders cannot contain symbolic links.".into());
+        }
+        let target = destination.join(entry.file_name());
+        if file_type.is_dir() {
+            if let Err(error) = copy_directory_without_symlinks(&entry.path(), &target) {
+                let _ = fs::remove_dir_all(destination);
+                return Err(error);
+            }
+        } else if file_type.is_file() {
+            if let Err(error) = fs::copy(entry.path(), &target) {
+                let _ = fs::remove_dir_all(destination);
+                return Err(format!("Could not copy map file: {error}"));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn pack_metadata(
@@ -178,8 +264,39 @@ fn checked_game_dir(path: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pack_metadata, resource_pack_format};
-    use std::path::Path;
+    use super::{copy_map_folder, list_maps, pack_metadata, resource_pack_format};
+    use std::{
+        fs,
+        path::Path,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn copies_and_lists_minecraft_map_folders() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::current_dir()
+            .unwrap()
+            .join(format!("map-copy-test-{nonce}"));
+        let source = root.join("Test World");
+        let game = root.join("game");
+        fs::create_dir_all(source.join("region")).unwrap();
+        fs::write(source.join("level.dat"), b"test").unwrap();
+        fs::write(source.join("region/r.0.0.mca"), b"region").unwrap();
+        fs::create_dir_all(&game).unwrap();
+
+        let copied = copy_map_folder(source.to_str().unwrap(), game.to_str().unwrap()).unwrap();
+        assert!(Path::new(&copied).join("level.dat").is_file());
+        assert!(Path::new(&copied).join("region/r.0.0.mca").is_file());
+        assert_eq!(
+            list_maps(game.to_str().unwrap()).unwrap()[0].name,
+            "Test World"
+        );
+
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn maps_supported_minecraft_121_resource_pack_formats() {

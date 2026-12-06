@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { AppSettings, TabId, OnboardingState, LaunchLogEntry, Account, GameVersion, GameProfile, TexturePack, MusicTrack } from '../types/index';
+import type { AppSettings, TabId, OnboardingState, LaunchLogEntry, Account, GameVersion, GameProfile, TexturePack } from '../types/index';
 import { invokeNative } from '../lib/tauri';
 import { normalizeTheme } from '../lib/themes';
 import { markStartupTask } from '../lib/startupReadiness';
@@ -60,14 +60,6 @@ const defaultSettings: AppSettings = {
   discordRichPresenceEnabled: true,
   newsFeedUrl: '',
   background: { type: 'theme', value: 'midnight' },
-  music: {
-    enabled: true,
-    showPlayer: true,
-    volume: 0.5,
-    trackId: 'default',
-    autoPauseOnLaunch: true,
-    autoPauseOnHidden: true,
-  },
   game: {
     javaPath: '',
     automaticMemory: true,
@@ -157,7 +149,7 @@ export const useAppStore = create<AppState>()(
           },
         })),
       completeOnboarding: () =>
-        set({ onboarding: { step: 'complete', completedSteps: ['welcome', 'account', 'version', 'texturePack', 'music', 'theme', 'finish'] } }),
+        set({ onboarding: { step: 'complete', completedSteps: ['welcome', 'account', 'version', 'texturePack', 'theme', 'finish'] } }),
       isLaunching: false,
       setIsLaunching: (launching) => set({ isLaunching: launching }),
       isGameRunning: false,
@@ -185,11 +177,7 @@ export const useAppStore = create<AppState>()(
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<AppState>;
         const settings = state.settings;
-        const activeTab = state.activeTab && [
-          'play', 'profiles', 'accounts', 'mods', 'find-mods', 'stats', 'textures', 'skins', 'news', 'settings', 'about',
-        ].includes(state.activeTab)
-          ? state.activeTab
-          : 'play';
+        const activeTab: TabId = 'play';
         return {
           ...state,
           activeTab,
@@ -222,11 +210,6 @@ export const useAppStore = create<AppState>()(
             showStartupAnimation: settings?.showStartupAnimation ?? defaultSettings.showStartupAnimation,
             discordRichPresenceEnabled:
               settings?.discordRichPresenceEnabled ?? defaultSettings.discordRichPresenceEnabled,
-            music: {
-              ...defaultSettings.music,
-              ...settings?.music,
-              showPlayer: settings?.music?.showPlayer ?? defaultSettings.music.showPlayer,
-            },
             background: {
               ...defaultSettings.background,
               ...settings?.background,
@@ -498,70 +481,3 @@ export const useTexturePackStore = create<TexturePackState>()(
   )
 );
 
-interface MusicState {
-  tracks: MusicTrack[];
-  currentTrackId: string | null;
-  isPlaying: boolean;
-  volume: number;
-  isMuted: boolean;
-  addTrack: (track: Omit<MusicTrack, 'id'>) => MusicTrack;
-  removeTrack: (id: string) => void;
-  setCurrentTrack: (id: string) => void;
-  resetCurrentTrack: () => void;
-  setPlaying: (playing: boolean) => void;
-  setVolume: (volume: number) => void;
-  setMuted: (muted: boolean) => void;
-}
-
-export const useMusicStore = create<MusicState>()(
-  persist(
-    (set, get) => ({
-      tracks: [],
-      currentTrackId: null,
-      isPlaying: false,
-      volume: 0.5,
-      isMuted: false,
-      addTrack: (track) => {
-        const newTrack: MusicTrack = { ...track, id: crypto.randomUUID() };
-        set((state) => ({ tracks: [...state.tracks, newTrack] }));
-        if (!get().currentTrackId) {
-          set({ currentTrackId: newTrack.id });
-        }
-        return newTrack;
-      },
-      removeTrack: (id) =>
-        set((state) => ({
-          tracks: state.tracks.filter((t) => t.id !== id),
-          currentTrackId: state.currentTrackId === id ? state.tracks[0]?.id || null : state.currentTrackId,
-        })),
-      setCurrentTrack: (id) => set({ currentTrackId: id, isPlaying: true }),
-      // [FIX] Reset custom music selection and stop playback when onboarding uses the default option.
-      resetCurrentTrack: () => set({ currentTrackId: null, isPlaying: false }),
-      setPlaying: (isPlaying) => set({ isPlaying }),
-      setVolume: (volume) => set({ volume: Math.max(0, Math.min(1, volume)) }),
-      setMuted: (isMuted) => set({ isMuted }),
-    }),
-    {
-      name: 'tans-launcher-music',
-      storage: createJSONStorage(() => localStorage),
-      version: 1,
-      migrate: (persistedState) => {
-        const state = (persistedState ?? {}) as Partial<MusicState>;
-        return {
-          tracks: Array.isArray(state.tracks) ? state.tracks : [],
-          currentTrackId: state.currentTrackId ?? null,
-          volume: typeof state.volume === 'number'
-            ? Math.max(0, Math.min(1, state.volume))
-            : 0.5,
-          isMuted: state.isMuted ?? false,
-        };
-      },
-      partialize: (state) => ({
-        tracks: state.tracks,
-        currentTrackId: state.currentTrackId,
-        volume: state.volume,
-        isMuted: state.isMuted,
-      }),
-    }
-  )
-);

@@ -1,39 +1,44 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProfileStore } from '../stores/appStore';
-import { useVersionStore } from '../stores/appStore';
-import { Plus, Trash2, Edit, Copy, Box as Cube, Save, X, Eye } from 'lucide-react';
-import { AlertCircle, CheckCircle2, Loader2, ShieldCheck, Wrench } from 'lucide-react';
-import { listen } from '@tauri-apps/api/event';
-import { isTauri } from '@tauri-apps/api/core';
+import { AlertTriangle, CheckCircle, Plus, Save, Trash2, X } from 'lucide-react';
 import { useAccountStore } from '../stores/appStore';
 import { useAppStore } from '../stores/appStore';
 import { AccountsScreen } from './AccountsScreen';
-import type { GameProfile, IntegrityProgress, IntegrityReport } from '../types';
+import { ModsScreen } from './ModsScreen';
+import { TexturesScreen } from './TexturesScreen';
+import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
-import { getMinecraftDirectory, repairMinecraftFiles, verifyMinecraftFiles } from '../tauri-commands';
+import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import {
+  openLatestLog,
+  openGameFolder,
+  getLatestCrashReport,
+  getMinecraftDirectory,
+  getMinecraftReleaseArt,
+  copyMapFolder,
+  listMaps,
+  openMapsFolder,
+  listBundledDuplicateFiles,
+  removeBundledDuplicateFiles,
+  showMessage,
+} from '../tauri-commands';
 import {
   getHtrFabricProfileId,
   getMinecraftVersion,
   getVersionedGameDirectory,
+  isUnsupportedSavedProfile,
   HTR_CLIENT_VERSIONS,
 } from '../lib/htrVersions';
 import {
-  getPerformancePackSettings,
-  PERFORMANCE_PACK_MODS,
+  getExtraPerformanceModSettings,
+  EXTRA_PERFORMANCE_MODS,
 } from '../lib/performancePack';
+import { BUNDLED_PERFORMANCE_MODS } from '../lib/bundledMods';
 
-type IntegrityCheckState = {
-  versionId: string;
-  gameDir: string;
-  status: 'scanning' | 'repairing' | 'complete' | 'error';
-  progress: number;
-  report?: IntegrityReport;
-  error?: string;
-};
-
-type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'shaders' | 'textures' | 'settings';
+type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'maps' | 'settings';
 
 const HTR_FABRIC_VERSION_OPTIONS = HTR_CLIENT_VERSIONS.flatMap((version) => {
   const versionId = getHtrFabricProfileId(version.minecraftVersion);
@@ -54,21 +59,141 @@ function formatPlaytime(seconds = 0): string {
 }
 
 export function ProfilesScreen() {
-  const { activeTab, setActiveTab, addLog, settings, setLaunchLogExpanded } = useAppStore();
+  const {
+    activeTab,
+    setActiveTab,
+    settings,
+    requestTrayPlay,
+  } = useAppStore();
   const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
-  const { manifest } = useVersionStore();
   const { accounts } = useAccountStore();
   const showingAccounts = activeTab === 'accounts';
-  const accountNames = new Map(accounts.map((account) => [account.id, account.username]));
 
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [integrityChecks, setIntegrityChecks] = useState<Record<string, IntegrityCheckState>>({});
-  const [detailProfileId, setDetailProfileId] = useState<string | null>(activeProfileId);
+  const [pendingProfileDelete, setPendingProfileDelete] = useState<GameProfile | null>(null);
+  const [profileDeletedNotice, setProfileDeletedNotice] = useState<string | null>(null);
+  const [pendingDuplicateRemoval, setPendingDuplicateRemoval] = useState<string[] | null>(null);
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
-  const detailProfile = profiles.find((profile) => profile.id === detailProfileId)
-    || profiles.find((profile) => profile.id === activeProfileId)
-    || profiles[0];
+  const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
+  const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
+  const [maps, setMaps] = useState<Array<{ name: string }>>([]);
+  const [isDraggingMap, setIsDraggingMap] = useState(false);
+  const mapDropZoneRef = useRef<HTMLButtonElement>(null);
+  const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
+  const [showBundledNotice, setShowBundledNotice] = useState(
+    () => localStorage.getItem('htr.bundled-mods-banner-dismissed') !== '1',
+  );
+  const resolveProfileGameDirectory = async (profile: GameProfile): Promise<string> => {
+    const baseDirectory = profile.gameDir.trim()
+      || settings.game.gameDirectory
+      || await getMinecraftDirectory();
+    return getVersionedGameDirectory(baseDirectory, getMinecraftVersion(profile.versionId));
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (!detailProfile) return;
+    void resolveProfileGameDirectory(detailProfile)
+      .then((directory) => listBundledDuplicateFiles(directory))
+      .then((duplicates) => {
+        if (active) setBundledDuplicates(duplicates);
+      })
+      .catch(() => {
+        if (active) setBundledDuplicates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, settings.game.gameDirectory]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void getMinecraftReleaseArt()
+      .then((url) => {
+        if (active) setReleaseArtUrl(url);
+      })
+      .catch(() => {
+        if (active) setReleaseArtUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!detailProfile || detailTab !== 'maps') return;
+    let active = true;
+    void resolveProfileGameDirectory(detailProfile)
+      .then((directory) => listMaps(directory))
+      .then((entries) => {
+        if (active) setMaps(entries);
+      })
+      .catch(() => {
+        if (active) setMaps([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, detailTab, settings.game.gameDirectory]);
+
+  useEffect(() => {
+    if (!isTauri() || detailTab !== 'maps' || !detailProfile) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    const isOverMapZone = (position: { x: number; y: number }) => {
+      const bounds = mapDropZoneRef.current?.getBoundingClientRect();
+      if (!bounds) return false;
+      const scale = window.devicePixelRatio || 1;
+      const x = position.x / scale;
+      const y = position.y / scale;
+      return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    };
+    void getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        setIsDraggingMap(isOverMapZone(payload.position));
+      } else if (payload.type === 'leave') {
+        setIsDraggingMap(false);
+      } else {
+        const droppedOnZone = isOverMapZone(payload.position);
+        setIsDraggingMap(false);
+        if (!droppedOnZone) return;
+        void (async () => {
+          try {
+            const directory = await resolveProfileGameDirectory(detailProfile);
+            let copied = 0;
+            for (const source of payload.paths) {
+              try {
+                await copyMapFolder(source, directory);
+                copied += 1;
+              } catch (error) {
+                await showMessage({
+                  title: 'Could Not Copy Map',
+                  message: error instanceof Error ? error.message : String(error),
+                  kind: 'error',
+                });
+              }
+            }
+            if (copied > 0) setMaps(await listMaps(directory));
+          } catch (error) {
+            await showMessage({
+              title: 'Could Not Copy Map',
+              message: error instanceof Error ? error.message : String(error),
+              kind: 'error',
+            });
+          }
+        })();
+      }
+    }).then((dispose) => {
+      if (disposed) dispose();
+      else unlisten = dispose;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, detailTab, settings.game.gameDirectory]);
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -83,7 +208,8 @@ export function ProfilesScreen() {
     resolutionWidth: 0,
     resolutionHeight: 0,
     resourcePacks: [] as string[],
-    performancePack: getPerformancePackSettings(),
+    performancePack: getExtraPerformanceModSettings(),
+    modMenu: false,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -101,6 +227,7 @@ export function ProfilesScreen() {
           : undefined,
         resourcePacks: formData.resourcePacks,
         performancePack: formData.performancePack,
+        modMenu: formData.modMenu,
       });
       setEditingProfile(null);
     } else {
@@ -116,6 +243,7 @@ export function ProfilesScreen() {
           : undefined,
         resourcePacks: formData.resourcePacks,
         performancePack: formData.performancePack,
+        modMenu: formData.modMenu,
         isDefault: false,
       });
     }
@@ -136,15 +264,10 @@ export function ProfilesScreen() {
       resolutionWidth: profile.resolution?.width || 0,
       resolutionHeight: profile.resolution?.height || 0,
       resourcePacks: profile.resourcePacks,
-      performancePack: getPerformancePackSettings(profile),
+      performancePack: getExtraPerformanceModSettings(profile),
+      modMenu: profile.modMenu === true,
     });
     setShowCreateModal(true);
-  };
-
-  const handleDelete = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this profile?')) {
-      deleteProfile(id);
-    }
   };
 
   const handleDuplicate = (profile: GameProfile) => {
@@ -157,7 +280,8 @@ export function ProfilesScreen() {
       memory: profile.memory,
       resolution: profile.resolution ? { ...profile.resolution } : undefined,
       resourcePacks: profile.resourcePacks,
-      performancePack: getPerformancePackSettings(profile),
+      performancePack: getExtraPerformanceModSettings(profile),
+      modMenu: profile.modMenu === true,
       isDefault: false,
     });
   };
@@ -174,108 +298,9 @@ export function ProfilesScreen() {
       resolutionWidth: 0,
       resolutionHeight: 0,
       resourcePacks: [],
-      performancePack: getPerformancePackSettings(),
+      performancePack: getExtraPerformanceModSettings(),
+      modMenu: false,
     });
-  };
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    let active = true;
-    let unlisten: (() => void) | undefined;
-    void listen<IntegrityProgress>('htr-integrity-progress', ({ payload }) => {
-      if (!active) return;
-      setIntegrityChecks((current) => {
-        const next = { ...current };
-        Object.entries(next).forEach(([profileId, check]) => {
-          if (check.versionId === payload.versionId && check.status === 'scanning') {
-            next[profileId] = {
-              ...check,
-              progress: payload.totalFiles > 0
-                ? Math.min(100, Math.round(payload.completedFiles / payload.totalFiles * 100))
-                : 100,
-            };
-          }
-        });
-        return next;
-      });
-    }).then((stopListening) => {
-      if (active) unlisten = stopListening;
-      else stopListening();
-    }).catch((error: unknown) => {
-      addLog({
-        level: 'warn',
-        message: 'Could not receive file verification progress',
-        context: { error: error instanceof Error ? error.message : String(error) },
-      });
-    });
-    return () => {
-      active = false;
-      unlisten?.();
-    };
-  }, [addLog]);
-
-  const resolveProfileGameDir = async (profile: GameProfile) => {
-    const baseDirectory = profile.gameDir.trim()
-      || settings.game.gameDirectory
-      || await getMinecraftDirectory();
-    const versionId = profile.versionId === 'latest-release'
-      ? manifest?.latest.release || profile.versionId
-      : profile.versionId;
-    return getVersionedGameDirectory(baseDirectory, getMinecraftVersion(versionId));
-  };
-
-  const handleVerifyFiles = async (profile: GameProfile) => {
-    if (!isTauri()) return;
-    setIntegrityChecks((current) => ({
-      ...current,
-      [profile.id]: {
-        versionId: profile.versionId,
-        gameDir: profile.gameDir,
-        status: 'scanning',
-        progress: 0,
-      },
-    }));
-    try {
-      const gameDir = await resolveProfileGameDir(profile);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], gameDir },
-      }));
-      const report = await verifyMinecraftFiles(profile.versionId, gameDir);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], gameDir, status: 'complete', progress: 100, report },
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'error', error: message },
-      }));
-    }
-  };
-
-  const handleRepairFiles = async (profile: GameProfile) => {
-    const check = integrityChecks[profile.id];
-    if (!check || !isTauri()) return;
-    setIntegrityChecks((current) => ({
-      ...current,
-      [profile.id]: { ...current[profile.id], status: 'repairing', progress: 0, error: undefined },
-    }));
-    try {
-      await repairMinecraftFiles(profile.versionId, check.gameDir);
-      const report = await verifyMinecraftFiles(profile.versionId, check.gameDir);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'complete', progress: 100, report },
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setIntegrityChecks((current) => ({
-        ...current,
-        [profile.id]: { ...current[profile.id], status: 'error', error: message },
-      }));
-    }
   };
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -312,8 +337,8 @@ export function ProfilesScreen() {
     <div className="max-w-6xl mx-auto space-y-6 animate-in">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-heading font-semibold">Versions</h1>
-          <p className="text-caption text-text-muted">Choose a Fabric version, manage launch settings, and verify files.</p>
+          <h1 className="text-heading font-semibold">Profiles</h1>
+          <p className="text-caption text-text-muted">Choose a profile, manage launch settings, and verify files.</p>
         </div>
         {!showingAccounts && (
           <button
@@ -323,7 +348,7 @@ export function ProfilesScreen() {
             className="btn-primary flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
-            New Version
+            New profile
           </button>
         )}
       </div>
@@ -365,210 +390,80 @@ export function ProfilesScreen() {
         </div>
       ) : (
       <div id="profiles-panel" role="tabpanel" aria-labelledby="profiles-tab" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-small font-medium text-text-muted">{profiles.length} {profiles.length === 1 ? 'version' : 'versions'}</h2>
-        <span className="text-caption text-text-subtle">{accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}</span>
-      </div>
-
-      {profiles.length === 0 ? (
-        <div className="glass-surface rounded-lg border-dashed border-border-strong p-10 text-center">
-          <Cube className="mx-auto mb-4 h-10 w-10 text-text-subtle" />
-          <h2 className="text-title font-semibold mb-2">No profiles yet</h2>
-          <p className="text-body text-text-muted mb-6">Create your first profile to start playing</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {profiles.map((profile) => (
+            <button
+              type="button"
+              key={profile.id}
+              onClick={() => {
+                setActiveProfile(profile.id);
+                setDetailTab('overview');
+                setPendingProfileDelete(null);
+                document.getElementById('version-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className={`play-profile-card min-h-24 ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
+            >
+              <span
+                className="play-profile-card__art"
+                aria-hidden="true"
+                style={releaseArtUrl ? {
+                  backgroundImage: `linear-gradient(135deg, rgb(10 8 20 / 8%), rgb(10 8 20 / 24%)), url("${releaseArtUrl}")`,
+                  backgroundPosition: 'center',
+                  backgroundSize: 'cover',
+                } : undefined}
+              />
+              <span className="min-w-0 text-left">
+                <span className="block truncate text-body font-semibold">{profile.name}</span>
+                <span className="block text-caption text-text-muted">
+                  Minecraft {getMinecraftVersion(profile.versionId)} · Fabric
+                </span>
+              </span>
+            </button>
+          ))}
           <button
             type="button"
+            className="play-profile-card play-profile-card--add"
             onClick={() => { resetForm(); setEditingProfile(null); setShowCreateModal(true); }}
-            className="btn-primary"
           >
-            <Plus className="h-4 w-4 mr-1" />
-            Create Profile
+            <Plus className="h-5 w-5" />
+            <span className="text-caption font-semibold">Create profile</span>
           </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {profiles.map((profile) => {
-            const integrityCheck = integrityChecks[profile.id];
-            return (
-            <article
-              key={profile.id}
-              className={`card p-4 ${
-                profile.id === activeProfileId ? 'border-primary/50 bg-primary/5' : ''
-              }`}
-            >
-              <div className="space-y-4">
-                <div className="mb-4 flex items-start justify-between">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-semibold" title={profile.name}>{profile.name}</h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="badge badge-primary">Fabric</span>
-                      <span className="text-caption text-text-muted">{getMinecraftVersion(profile.versionId)}</span>
-                    </div>
-                    <p className="text-caption text-text-subtle">Playtime · {formatPlaytime(profile.playtimeSeconds)}</p>
-                  </div>
-                  <span className={`badge shrink-0 ${profile.id === activeProfileId ? 'badge-success' : profile.isDefault ? 'badge-primary' : 'bg-surface-elevated text-text-muted'}`}>
-                    {profile.id === activeProfileId ? 'Selected' : profile.isDefault ? 'Default' : 'Version'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border py-3 text-caption">
-                  <span className="text-text-muted">Memory</span>
-                  <span className="text-right font-mono text-text">{profile.memory.min}–{profile.memory.max} MB</span>
-                  <span className="text-text-muted">Account</span>
-                  <span className="truncate text-right text-text" title={accountNames.get(profile.accountId || '')}>
-                    {profile.accountId
-                      ? accountNames.get(profile.accountId) || 'Account unavailable'
-                      : 'Use active account'}
-                  </span>
-                  <span className="text-text-muted">Resource packs</span>
-                  <span className="text-right text-text">{profile.resourcePacks.length}</span>
-                  <span className="text-text-muted">Performance Pack</span>
-                  <span className="text-right text-text">
-                    {getPerformancePackSettings(profile).enabled ? 'Automatic' : 'Off'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {profile.id !== activeProfileId && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveProfile(profile.id)}
-                      className="btn-secondary flex-1 justify-center"
-                    >
-                      Use profile
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailProfileId(profile.id);
-                    setDetailTab('overview');
-                    requestAnimationFrame(() => document.getElementById('version-details')?.scrollIntoView({
-                      behavior: settings.reduceMotion ? 'auto' : 'smooth',
-                      block: 'start',
-                    }));
-                  }}
-                  className="btn-secondary btn-icon"
-                  aria-label={`View ${profile.name} details`}
-                  title="View details"
-                >
-                  <Eye className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleEdit(profile)}
-                  className="btn-secondary btn-icon"
-                  aria-label={`Edit ${profile.name}`}
-                  title="Edit profile"
-                >
-                  <Edit className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(profile)}
-                  className="btn-secondary btn-icon"
-                  aria-label={`Duplicate ${profile.name}`}
-                  title="Duplicate profile"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-                {!profile.isDefault && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(profile.id)}
-                    className="btn-secondary btn-icon text-danger hover:bg-danger/10"
-                    aria-label={`Delete ${profile.name}`}
-                    title="Delete profile"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-              <div className="space-y-2 border-t border-border pt-3">
-                <button
-                  type="button"
-                  onClick={() => void handleVerifyFiles(profile)}
-                  disabled={integrityCheck?.status === 'scanning' || integrityCheck?.status === 'repairing'}
-                  className="btn-secondary w-full justify-center"
-                >
-                  {integrityCheck?.status === 'scanning' || integrityCheck?.status === 'repairing'
-                    ? <Loader2 className="h-4 w-4 animate-spin" />
-                    : <ShieldCheck className="h-4 w-4" />}
-                  {integrityCheck?.status === 'scanning'
-                    ? 'Checking files…'
-                    : integrityCheck?.status === 'repairing'
-                      ? 'Repairing files…'
-                      : integrityCheck?.status === 'error' ? 'Try verification again' : 'Verify files'}
-                </button>
-                {integrityCheck && (
-                  <div className="rounded-lg bg-surface-elevated p-3 text-caption" aria-live="polite">
-                    {(integrityCheck.status === 'scanning' || integrityCheck.status === 'repairing') && (
-                      <>
-                        <div className="flex items-center justify-between gap-2 text-text-muted">
-                          <span>{integrityCheck.status === 'repairing' ? 'Repairing files…' : 'Checking game files…'}</span>
-                          {integrityCheck.status === 'scanning' && <span>{integrityCheck.progress}%</span>}
-                        </div>
-                        {integrityCheck.status === 'scanning' && (
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-                            <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${integrityCheck.progress}%` }} />
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {integrityCheck.status === 'complete' && integrityCheck.report && (
-                      integrityCheck.report.corruptFiles.length === 0 ? (
-                        <p className="flex items-center gap-2 text-success">
-                          <CheckCircle2 className="h-4 w-4 shrink-0" />
-                          All files OK · {integrityCheck.report.checkedFiles} checked
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          <p className="flex items-center gap-2 text-warning">
-                            <AlertCircle className="h-4 w-4 shrink-0" />
-                            {integrityCheck.report.corruptFiles.length} files are corrupted or missing
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => void handleRepairFiles(profile)}
-                            className="btn-primary w-full justify-center"
-                          >
-                            <Wrench className="h-4 w-4" />
-                            Repair files
-                          </button>
-                        </div>
-                      )
-                    )}
-                    {integrityCheck.status === 'error' && (
-                      <p className="break-words text-danger">{integrityCheck.error}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-              </div>
-            </article>
-            );
-          })}
-        </div>
-      )}
       </div>
       )}
 
       {!showingAccounts && detailProfile && (
-        <section id="version-details" className="glass-surface scroll-mt-4 rounded-xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <section
+          id="version-details"
+          className="profiles-detail-section glass-surface -mt-5 scroll-mt-4 overflow-hidden rounded-xl p-4 sm:p-5"
+          style={releaseArtUrl ? {
+            backgroundImage: `linear-gradient(90deg, rgb(10 8 20 / 88%), rgb(10 8 20 / 58%) 70%, rgb(10 8 20 / 28%)), url("${releaseArtUrl}")`,
+            backgroundPosition: 'center',
+            backgroundSize: 'cover',
+          } : undefined}
+        >
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="eyebrow">Version details</p>
               <h2 className="mt-1 text-2xl font-semibold">{detailProfile.name}</h2>
               <p className="mt-1 text-caption text-text-muted">
                 Minecraft {getMinecraftVersion(detailProfile.versionId)} · Fabric · HTR Client
               </p>
+              {isUnsupportedSavedProfile(detailProfile.versionId) && (
+                <p className="mt-2 text-caption text-warning" role="status">
+                  Unsupported in this version. This saved profile is kept unchanged and cannot be launched.
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 className="btn-primary"
+                disabled={isUnsupportedSavedProfile(detailProfile.versionId)}
                 onClick={() => {
                   setActiveProfile(detailProfile.id);
                   setActiveTab('play');
+                  requestTrayPlay();
                 }}
               >
                 Launch
@@ -576,11 +471,18 @@ export function ProfilesScreen() {
               <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>
                 Settings
               </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => setPendingProfileDelete(detailProfile)}
+              >
+                Delete
+              </button>
             </div>
           </div>
 
           <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border" role="tablist" aria-label="Version details">
-            {(['overview', 'logs', 'mods', 'shaders', 'textures', 'settings'] as VersionDetailTab[]).map((tab) => (
+            {(['overview', 'logs', 'mods', 'textures', 'maps', 'settings'] as VersionDetailTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -591,18 +493,6 @@ export function ProfilesScreen() {
                 }`}
                 onClick={() => {
                   setDetailTab(tab);
-                  if (tab === 'logs') {
-                    setActiveTab('play');
-                    setLaunchLogExpanded(true);
-                  } else if (tab === 'mods') {
-                    setActiveTab('mods');
-                  } else if (tab === 'textures') {
-                    setActiveTab('textures');
-                  } else if (tab === 'shaders') {
-                    setActiveTab('find-mods');
-                  } else if (tab === 'settings') {
-                    setActiveTab('settings');
-                  }
                 }}
               >
                 {tab}
@@ -626,7 +516,249 @@ export function ProfilesScreen() {
               />
             </div>
           )}
+          {detailTab === 'logs' && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  await openLatestLog(await resolveProfileGameDirectory(detailProfile));
+                } catch (error) {
+                  await showMessage({ title: 'Could Not Open Latest Log', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+                }
+              }}>Open latest log</button>
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  await openGameFolder(await resolveProfileGameDirectory(detailProfile));
+                } catch (error) {
+                  await showMessage({ title: 'Could Not Open Game Folder', message: error instanceof Error ? error.message : String(error), kind: 'error' });
+                }
+              }}>Open game folder</button>
+              <button type="button" className="btn-secondary" onClick={async () => {
+                try {
+                  const report = await getLatestCrashReport(detailProfile.gameDir);
+                  await navigator.clipboard.writeText(report || 'No crash report found.');
+                  await showMessage({ title: 'Crash Report', message: report ? 'Crash report copied.' : 'No crash report was found.', kind: report ? 'info' : 'warning' });
+                } catch (error) {
+                  await showMessage({ title: 'Crash Report', message: error instanceof Error ? error.message : 'Could not copy crash report.', kind: 'error' });
+                }
+              }}>Copy crash report</button>
+            </div>
+          )}
+          {detailTab === 'mods' && (
+            <div className="mt-4">
+              <ModsScreen embedded />
+            </div>
+          )}
+          {detailTab === 'textures' && (
+            <div className="mt-4">
+              <TexturesScreen embedded />
+            </div>
+          )}
+          {detailTab === 'maps' && (
+            <div className="mt-4 space-y-4">
+              <button
+                type="button"
+                ref={mapDropZoneRef}
+                aria-label="Drag Minecraft map folders here"
+                className={`w-full rounded-lg border border-dashed p-5 text-center transition-colors ${
+                  isDraggingMap ? 'border-primary bg-primary/10' : 'border-border bg-surface'
+                }`}
+                onClick={async () => {
+                  try {
+                    const directory = await resolveProfileGameDirectory(detailProfile);
+                    await openMapsFolder(directory);
+                  } catch (error) {
+                    await showMessage({
+                      title: 'Could Not Open Maps Folder',
+                      message: error instanceof Error ? error.message : String(error),
+                      kind: 'error',
+                    });
+                  }
+                }}
+              >
+                <p className="font-medium">{isDraggingMap ? 'Drop map folders here' : 'Drag map folders here'}</p>
+                <p className="mt-1 text-caption text-text-muted">
+                  Each folder must contain a Minecraft level.dat file.
+                </p>
+              </button>
+              <div className="card-elevated p-4">
+                <h3 className="text-small font-semibold">Installed maps</h3>
+                {maps.length === 0 ? (
+                  <p className="mt-2 text-caption text-text-muted">No maps were found in this profile's saves folder.</p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {maps.map((map) => (
+                      <li key={map.name} className="rounded-lg border border-border p-3 text-small">
+                        {map.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+          {detailTab === 'settings' && (
+            <div className="mt-4 space-y-3">
+              {bundledDuplicates.length > 0 && (
+                <div className="rounded-md border border-warning/40 bg-warning/10 p-3">
+                  <p className="text-small font-medium">Standalone copies of bundled performance mods were found</p>
+                  <p className="mt-1 text-caption text-text-muted">
+                    {bundledDuplicates.join(', ')}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-secondary mt-3"
+                    onClick={() => setPendingDuplicateRemoval(bundledDuplicates)}
+                  >
+                    Remove tracked duplicates
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>Edit profile</button>
+                <button type="button" className="btn-secondary" onClick={() => handleDuplicate(detailProfile)}>Duplicate</button>
+              </div>
+            </div>
+          )}
         </section>
+      )}
+
+      {pendingProfileDelete && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingProfileDelete(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-profile-title"
+            aria-describedby="delete-profile-description"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger/15 text-danger">
+                <Trash2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="delete-profile-title" className="text-title font-semibold">Delete profile</h2>
+                <p id="delete-profile-description" className="mt-1 break-words text-small text-text-muted">
+                  Delete <strong className="text-text">"{pendingProfileDelete.name}"</strong>? This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 p-4">
+              <button type="button" className="btn-secondary" onClick={() => setPendingProfileDelete(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  const name = pendingProfileDelete.name;
+                  deleteProfile(pendingProfileDelete.id);
+                  setPendingProfileDelete(null);
+                  setProfileDeletedNotice(`Deleted "${name}".`);
+                }}
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      {pendingDuplicateRemoval && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingDuplicateRemoval(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="remove-duplicates-title"
+            aria-describedby="remove-duplicates-description"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="remove-duplicates-title" className="text-title font-semibold">Remove duplicate mods</h2>
+                <p id="remove-duplicates-description" className="mt-2 text-small text-text-muted">
+                  Remove only these tracked standalone copies:
+                </p>
+                <ul className="mt-2 max-h-40 overflow-y-auto space-y-1 text-caption">
+                  {pendingDuplicateRemoval.map((file) => <li key={file} className="break-all">{file}</li>)}
+                </ul>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 p-4">
+              <button type="button" className="btn-secondary" onClick={() => setPendingDuplicateRemoval(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={async () => {
+                  try {
+                    const directory = await resolveProfileGameDirectory(detailProfile);
+                    const removed = await removeBundledDuplicateFiles(directory);
+                    setBundledDuplicates([]);
+                    setProfileDeletedNotice(
+                      removed.length > 0
+                        ? `Removed ${removed.length} tracked duplicate file(s).`
+                        : 'No tracked duplicate files remained.',
+                    );
+                  } catch (error) {
+                    setProfileDeletedNotice(error instanceof Error ? error.message : 'Could not remove duplicates.');
+                  } finally {
+                    setPendingDuplicateRemoval(null);
+                  }
+                }}
+              >
+                Remove copies
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      {profileDeletedNotice && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+        >
+          <section
+            role="status"
+            aria-modal="true"
+            aria-labelledby="profile-action-title"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+                <CheckCircle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="profile-action-title" className="text-title font-semibold">Action complete</h2>
+                <p className="mt-1 break-words text-small text-text-muted">
+                  {profileDeletedNotice}
+                </p>
+              </div>
+            </div>
+            <footer className="flex justify-end p-4">
+              <button type="button" className="btn-primary" onClick={() => setProfileDeletedNotice(null)}>OK</button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
       )}
 
       {!showingAccounts && showCreateModal && createPortal(
@@ -653,6 +785,24 @@ export function ProfilesScreen() {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="min-h-0 overflow-y-auto p-5 space-y-4">
+              {showBundledNotice && (
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3">
+                  <p className="text-small">
+                    HTR Client includes {BUNDLED_PERFORMANCE_MODS.length} performance mods, built in.
+                    <span className="block text-caption text-text-muted">See what's included below.</span>
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0"
+                    onClick={() => {
+                      localStorage.setItem('htr.bundled-mods-banner-dismissed', '1');
+                      setShowBundledNotice(false);
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="space-y-2">
                 <label htmlFor="profile-name" className="label">Profile name</label>
                 <input
@@ -716,12 +866,31 @@ export function ProfilesScreen() {
                 />
               </div>
 
-              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-performance-pack-heading">
+              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-bundled-mods-heading">
+                <div>
+                  <h3 id="profile-bundled-mods-heading" className="font-medium">
+                    Included with HTR Client ({BUNDLED_PERFORMANCE_MODS.length} performance mods)
+                  </h3>
+                  <p className="mt-1 text-caption text-text-muted">
+                    These mods are inside HTR Client, update with it, and need no separate installation.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {BUNDLED_PERFORMANCE_MODS.map((mod) => (
+                    <div key={mod.key} className="flex items-center justify-between gap-3 rounded-md bg-surface-elevated p-2 text-small">
+                      <span className="font-medium">{mod.name}</span>
+                      <span className="badge-primary shrink-0">Bundled</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-extra-mods-heading">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 id="profile-performance-pack-heading" className="font-medium">Automatic Performance Pack</h3>
+                    <h3 id="profile-extra-mods-heading" className="font-medium">Extra mods</h3>
                     <p className="mt-1 text-caption text-text-muted">
-                      Resolve and verify compatible Fabric mods from Modrinth before this profile launches.
+                      Optional standalone performance mods. Bundled HTR Client optimizations do not need toggles or presets.
                     </p>
                   </div>
                   <label className="flex shrink-0 items-center gap-2 text-caption">
@@ -730,17 +899,14 @@ export function ProfilesScreen() {
                       checked={formData.performancePack.enabled}
                       onChange={(event) => setFormData({
                         ...formData,
-                        performancePack: {
-                          ...formData.performancePack,
-                          enabled: event.target.checked,
-                        },
+                        performancePack: { ...formData.performancePack, enabled: event.target.checked },
                       })}
                     />
-                    Enable
+                    Enable extras
                   </label>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {PERFORMANCE_PACK_MODS.map((mod) => (
+                  {EXTRA_PERFORMANCE_MODS.map((mod) => (
                     <label key={mod.key} className="flex items-start gap-2 rounded-md bg-surface-elevated p-2 text-small">
                       <input
                         type="checkbox"
@@ -750,10 +916,7 @@ export function ProfilesScreen() {
                           ...formData,
                           performancePack: {
                             ...formData.performancePack,
-                            mods: {
-                              ...formData.performancePack.mods,
-                              [mod.key]: event.target.checked,
-                            },
+                            mods: { ...formData.performancePack.mods, [mod.key]: event.target.checked },
                           },
                         })}
                       />
@@ -765,6 +928,7 @@ export function ProfilesScreen() {
                   ))}
                 </div>
               </section>
+
 
               <div className="space-y-2">
                 <p className="label">Resolution (optional)</p>

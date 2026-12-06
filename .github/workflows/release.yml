@@ -32,6 +32,8 @@ jobs:
             Select-Object -First 1).Matches.Groups[1].Value
           $cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"' |
             Select-Object -First 1).Matches.Groups[1].Value
+          $coreVersion = (Select-String -Path src-tauri/crates/htr-core/Cargo.toml -Pattern '^version = "([^"]+)"' |
+            Select-Object -First 1).Matches.Groups[1].Value
           $cargoLock = Get-Content src-tauri/Cargo.lock -Raw
           $cargoLockMatch = [regex]::Match($cargoLock, '(?ms)^\[\[package\]\]\r?\nname = "htr-launcher"\r?\nversion = "([^"]+)"')
           if (-not $cargoLockMatch.Success) {
@@ -39,6 +41,7 @@ jobs:
           }
           $cargoLockVersion = $cargoLockMatch.Groups[1].Value
           $versions = @($packageVersion, $packageLockVersion, $cargoVersion, $cargoLockVersion)
+          $versions += $coreVersion
           if ($versions | Where-Object { $_ -ne $version }) {
             throw "Launcher version metadata must all match src-tauri/tauri.conf.json version $version."
           }
@@ -52,26 +55,18 @@ jobs:
         shell: pwsh
         run: npm run tauri build -- --bundles msi,nsis --config src-tauri/tauri.installer.conf.json
 
-      - name: Rename installers to stellqrys 1.0
+      - name: Rename installers to stellqrys 2.0
         shell: pwsh
         run: |
           $bundleRoot = "src-tauri/target/release/bundle"
-          $files = Get-ChildItem -Path $bundleRoot -Recurse -File
-          foreach ($file in $files) {
-            $newName = $file.Name -replace "_2\.0\.0_", "_2.0_" -replace "\.gg-htrdx_", "stellqrys_"
+          foreach ($file in Get-ChildItem -Path $bundleRoot -Recurse -File) {
+            $newName = $file.Name -replace "_2\.0\.0_", "_2.0_"
             if ($newName -ne $file.Name) {
-              $target = Join-Path $file.DirectoryName $newName
-              Move-Item -LiteralPath $file.FullName -Destination $target -Force
+              Move-Item -LiteralPath $file.FullName -Destination (Join-Path $file.DirectoryName $newName) -Force
             }
           }
-          Get-ChildItem -Path src-tauri/target/release -Recurse -Filter latest.json |
-            ForEach-Object {
-              $text = Get-Content $_.FullName -Raw
-              $text = $text.Replace("_2.0.0_", "_2.0_").Replace(".gg-htrdx_", "stellqrys_")
-              Set-Content $_.FullName $text -NoNewline
-            }
 
-      - name: Create stellqrys 1.0 release
+      - name: Create stellqrys2.0 release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

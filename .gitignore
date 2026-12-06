@@ -58,6 +58,7 @@ src-tauri/resources/tans-spotify-overlay-1.0.0.jar
 !.vscode/extensions.json
 .idea
 .DS_Store
+/tools/measure/results/
 *.suo
 *.ntvs*
 *.njsproj

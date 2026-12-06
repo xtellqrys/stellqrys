@@ -1,4 +1,5 @@
 use crate::paths;
+use crate::SUPPORTED_MINECRAFT_VERSIONS;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -8,14 +9,10 @@ use std::{
 };
 
 pub const TAN_CLIENT_FILE_NAME: &str = "tansclient-0.1.0+mc1.21.11.jar";
-pub const TAN_CLIENT_26_2_FILE_NAME: &str = "tansclient-0.1.0+mc26.2.jar";
-const TAN_CLIENT_SHA1: &str = "af2594b91c857f479f334297e4aa72cb70963bc4";
-const TAN_CLIENT_26_2_SHA1: &str = "70c3506e049d9fe6134860ecc80b5719a74b33ab";
-const TAN_CLIENT_SIZE: u64 = 2_077_983;
-const TAN_CLIENT_26_2_SIZE: u64 = 2_076_968;
+const TAN_CLIENT_SHA1: &str = "3034b1528085999cec27a7992007881f2f10f090";
+const TAN_CLIENT_SIZE: u64 = 5490009;
 const LEGACY_OVERLAY_FILE_NAME: &str = "tans-spotify-overlay-1.0.0.jar";
 const TAN_CLIENT_JAR: &[u8] = include_bytes!("../../../resources/tansclient-0.1.0+mc1.21.11.jar");
-const TAN_CLIENT_26_2_JAR: &[u8] = include_bytes!("../../../resources/tansclient-0.1.0+mc26.2.jar");
 
 #[derive(Clone, Copy)]
 struct SupportedClient {
@@ -38,26 +35,15 @@ pub struct SupportedVersion {
     pub expected_size: u64,
 }
 
-const SUPPORTED_VERSIONS: [SupportedClient; 2] = [
-    SupportedClient {
-        minecraft_version: "1.21.11",
-        minimum_loader_version: "0.20.1",
-        java_major: 21,
-        file_name: TAN_CLIENT_FILE_NAME,
-        jar: TAN_CLIENT_JAR,
-        sha1: TAN_CLIENT_SHA1,
-        size: TAN_CLIENT_SIZE,
-    },
-    SupportedClient {
-        minecraft_version: "26.2",
-        minimum_loader_version: "0.20.1",
-        java_major: 25,
-        file_name: TAN_CLIENT_26_2_FILE_NAME,
-        jar: TAN_CLIENT_26_2_JAR,
-        sha1: TAN_CLIENT_26_2_SHA1,
-        size: TAN_CLIENT_26_2_SIZE,
-    },
-];
+const SUPPORTED_VERSIONS: [SupportedClient; 1] = [SupportedClient {
+    minecraft_version: "1.21.11",
+    minimum_loader_version: "0.20.1",
+    java_major: 21,
+    file_name: TAN_CLIENT_FILE_NAME,
+    jar: TAN_CLIENT_JAR,
+    sha1: TAN_CLIENT_SHA1,
+    size: TAN_CLIENT_SIZE,
+}];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,6 +100,9 @@ fn default_design_tokens() -> Value {
 }
 
 pub fn required_java_for_minecraft(minecraft_version: &str) -> Option<u32> {
+    if !SUPPORTED_MINECRAFT_VERSIONS.contains(&minecraft_version) {
+        return None;
+    }
     SUPPORTED_VERSIONS
         .iter()
         .find(|version| version.minecraft_version == minecraft_version)
@@ -123,6 +112,9 @@ pub fn required_java_for_minecraft(minecraft_version: &str) -> Option<u32> {
 pub fn version_for_profile(version_id: &str) -> Option<SupportedVersion> {
     let profile = version_id.strip_prefix("fabric-loader-")?;
     let (loader_version, minecraft_version) = profile.rsplit_once('-')?;
+    if !SUPPORTED_MINECRAFT_VERSIONS.contains(&minecraft_version) {
+        return None;
+    }
     SUPPORTED_VERSIONS
         .iter()
         .find(|version| {
@@ -167,7 +159,7 @@ fn loader_version_at_least(actual: &str, minimum: &str) -> bool {
 
 pub fn install_overlay(game_dir: &str, version_id: &str) -> Result<(), String> {
     let client = version_for_profile(version_id).ok_or_else(|| {
-        "HTR Client Mod requires a supported Fabric Loader profile for Minecraft 1.21.11 or 26.2."
+        "HTR Client Mod requires a supported Fabric Loader profile for Minecraft 1.21.11."
             .to_string()
     })?;
     let mods_dir = Path::new(game_dir).join("mods");
@@ -395,8 +387,7 @@ fn write_theme_config(game_dir: &str, theme: &HtrThemeConfig) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::{
-        install_overlay, write_launcher_config, HtrThemeConfig, TAN_CLIENT_26_2_FILE_NAME,
-        TAN_CLIENT_26_2_JAR, TAN_CLIENT_26_2_SHA1, TAN_CLIENT_26_2_SIZE, TAN_CLIENT_FILE_NAME,
+        install_overlay, write_launcher_config, HtrThemeConfig, TAN_CLIENT_FILE_NAME,
         TAN_CLIENT_JAR, TAN_CLIENT_SHA1, TAN_CLIENT_SIZE,
     };
     use serde_json::{json, Value};
@@ -409,22 +400,22 @@ mod tests {
     };
 
     #[test]
-    fn embedded_client_manifest_matches_both_jars() {
+    fn central_supported_version_list_contains_only_1_21_11() {
+        assert_eq!(crate::SUPPORTED_MINECRAFT_VERSIONS, &["1.21.11"]);
+    }
+
+    #[test]
+    fn embedded_client_manifest_matches_1_21_11_jar() {
         assert_eq!(TAN_CLIENT_JAR.len() as u64, TAN_CLIENT_SIZE);
         assert_eq!(
             format!("{:x}", Sha1::digest(TAN_CLIENT_JAR)),
             TAN_CLIENT_SHA1
         );
-        assert_eq!(TAN_CLIENT_26_2_JAR.len() as u64, TAN_CLIENT_26_2_SIZE);
-        assert_eq!(
-            format!("{:x}", Sha1::digest(TAN_CLIENT_26_2_JAR)),
-            TAN_CLIENT_26_2_SHA1
-        );
     }
 
     #[test]
     fn embedded_client_fonts_include_static_and_unicode_fallbacks() {
-        for jar in [TAN_CLIENT_JAR, TAN_CLIENT_26_2_JAR] {
+        for jar in [TAN_CLIENT_JAR] {
             let mut archive =
                 zip::ZipArchive::new(std::io::Cursor::new(jar)).expect("open embedded client jar");
             for entry in archive.file_names() {
@@ -533,16 +524,15 @@ mod tests {
     }
 
     #[test]
-    fn installs_the_26_2_client_jar_only_for_a_compatible_fabric_profile() {
-        let game_dir = temporary_directory("tans-client-26-2-test");
+    fn rejects_other_minecraft_versions() {
+        let game_dir = temporary_directory("tans-client-unsupported-test");
         let game_dir_string = game_dir.to_string_lossy().to_string();
-        assert!(install_overlay(&game_dir_string, "fabric-loader-0.20.0-26.2").is_err());
-        install_overlay(&game_dir_string, "fabric-loader-0.20.1-26.2").expect("install client");
-        let installed = fs::read(game_dir.join("mods").join(TAN_CLIENT_26_2_FILE_NAME))
-            .expect("read installed 26.2 jar");
-        assert_eq!(installed, TAN_CLIENT_26_2_JAR);
-        assert!(!game_dir.join("mods").join(TAN_CLIENT_FILE_NAME).exists());
-        fs::remove_dir_all(game_dir).expect("remove test directory");
+        let error = install_overlay(&game_dir_string, "fabric-loader-0.20.1-26.2")
+            .expect_err("26.2 must be rejected");
+        assert!(error.contains("1.21.11"));
+        if game_dir.exists() {
+            fs::remove_dir_all(game_dir).expect("remove test directory");
+        }
     }
 
     #[test]

@@ -22,9 +22,11 @@ window handling, and presentation.
 - Launch Minecraft with Microsoft or offline accounts and configurable profiles.
 - Manage game versions, Java settings, memory, and JVM arguments.
 - Browse and manage mods and resource packs.
+- Choose optional standalone extras for Minecraft 1.21.11 Fabric; bundled optimizations need no presets or toggles.
 - Save server bookmarks and join a selected server when launching.
-- Use the bundled HTR Client for supported Minecraft versions.
-- Customize themes and control Windows media or play local music.
+- Use the bundled HTR Client for Minecraft 1.21.11 with Fabric.
+- Customize themes and launcher appearance.
+- HTR Client Jar-in-Jar includes verified 1.21.11 performance mods and Mod Menu.
 - View news, skin previews, and live launch logs.
 
 ## Configuration and secrets
@@ -36,6 +38,18 @@ Copy `.env.example` to the ignored `.env` file for local development. Runtime va
   secret is required.
 - `TANLAUNCHER_DISCORD_APPLICATION_ID` - public Discord application ID used for Rich Presence.
   Rich Presence remains fully inactive if it is unset.
+
+`CURSEFORGE_API_KEY` is read only at runtime from the launcher process environment or, for a
+development checkout, from the nearest `.env` file above the `htr-core` crate. It is not compiled
+as a build-time constant and is not packaged by Tauri, so it cannot be extracted from the
+installer merely by inspecting strings. A developer machine with a real `.env` still stores a
+secret in that local file and must keep it ignored and access-controlled.
+
+To remove all client-side possession of the CurseForge key, a future Worker proxy would need
+server-side endpoints for search/details/files, a Worker-only CurseForge secret, CORS and rate
+limits, response validation/caching, and launcher URL migration. That change is deliberately
+not implemented without approval because it changes API/authentication boundaries and requires
+coordinating a live Worker deployment.
 
 Cloudflare Worker secrets (configured only with Wrangler/Cloudflare, never stored in this
 repository):
@@ -54,9 +68,16 @@ reads the Windows MachineGuid, trims it, concatenates
 that algorithm, the Worker API, status strings, token payload, or signing key without an
 explicit migration.
 
+The Worker remains unreachable during an approved device's offline grace period only when the
+saved token is valid and the last successful server check is recent enough. The default is 24
+hours, controlled by the single named `OFFLINE_ACCESS_GRACE_PERIOD` constant in
+`src-tauri/crates/htr-core/src/access.rs`. Change that one constant when intentionally
+shortening or extending the grace period; do not change token signatures, payloads, or the
+machine-ID algorithm.
+
 ## Licensing
 
 No root project license is currently declared. Add one before redistributing the project.
 The repository does not copy OneLauncher code; that project was used only as an architectural
-reference. Redistributed Minecraft performance mods are downloaded from Modrinth at install
-time and are not bundled.
+reference. The verified 1.21.11 performance mods and Mod Menu are bundled inside HTR Client
+from exact Modrinth releases and SHA-512-pinned build downloads; no mod JAR is committed.

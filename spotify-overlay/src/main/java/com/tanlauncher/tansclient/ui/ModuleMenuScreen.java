@@ -22,6 +22,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.lwjgl.glfw.GLFW;
@@ -64,8 +65,9 @@ public final class ModuleMenuScreen extends Screen {
     private int sidebarWidth = 230;
     private int contentLeft = 250;
     private int cardHeight;
+    private int moduleControlsBottom;
     private Tab selectedTab;
-    private String selectedFilter = "ALL";
+    private String selectedFilter = "All";
     private String searchText = "";
     private double scrollOffset;
     private double displayedScrollOffset;
@@ -140,6 +142,34 @@ public final class ModuleMenuScreen extends Screen {
                 themeOverrideDescriptionY);
     }
 
+    private void renderChangelog(GuiGraphics graphics) {
+        drawTabHeading(graphics, "CHANGELOG", 54);
+        int y = 76;
+        drawTabParagraph(graphics, "HTR Client " + ownModVersion(), y);
+        drawTabParagraph(graphics,
+                "• Responsive client navigation with direct access to HUD, module, profile, "
+                        + "keybind, theme, and preference screens.", y + 30);
+        drawTabParagraph(graphics,
+                "• Unified module discovery using category chips and local name/description search.", y + 66);
+        drawTabParagraph(graphics,
+                "• Compact per-module option sections and HUD design navigation.", y + 102);
+    }
+
+    private void renderCredits(GuiGraphics graphics) {
+        drawTabHeading(graphics, "CREDITS", 54);
+        drawTabParagraph(graphics, "HTR Client Mod", 76);
+        drawTabParagraph(graphics, "Client-side Minecraft features for HTR Launcher.", 102);
+        drawTabParagraph(graphics,
+                "Package: com.tanlauncher.tansclient  •  Version: " + ownModVersion(), 138);
+        drawTabParagraph(graphics, "UI: native HTR client screens and bundled assets.", 174);
+    }
+
+    private static String ownModVersion() {
+        return FabricLoader.getInstance().getModContainer("tansclient")
+                .map(container -> container.getMetadata().getVersion().getFriendlyString())
+                .orElse("development build");
+    }
+
     private ModuleMenuScreen(Screen parent, ModuleManager modules, Runnable save, Tab selectedTab) {
         super(UiTheme.text("HTR Client"));
         this.parent = parent;
@@ -155,24 +185,10 @@ public final class ModuleMenuScreen extends Screen {
         tabContentScroll = 0;
         tabWidgets.clear();
         cardHeight = calculateCardHeight();
-        sidebarWidth = Math.min((int) Math.round(this.width * 0.21), this.width / 3);
+        sidebarWidth = ClientMenuPhase3.sidebarLayout(this.width, this.height).width();
         contentLeft = 4 + sidebarWidth + HtrMenuSpacing.MD;
-        int tabGap = HtrMenuSpacing.XS;
         int closeWidth = 24;
         boolean inGame = Minecraft.getInstance().player != null;
-        int toastReserve = inGame ? 300 : 0;
-        int tabsEnd = this.width - closeWidth - HtrMenuSpacing.SM - toastReserve;
-        int tabsStart = contentLeft;
-        int tabWidth = Math.max(1, (tabsEnd - tabsStart - tabGap * 4) / Tab.values().length);
-        int tabsLeft = tabsStart;
-        for (int index = 0; index < Tab.values().length; index++) {
-            Tab tab = Tab.values()[index];
-            MenuChipButton tabButton = new MenuChipButton(
-                    tabsLeft + index * (tabWidth + tabGap), 9, tabWidth, UiButtonRenderer.SMALL_BUTTON_HEIGHT,
-                    UiTheme.text(tabDisplayTitle(tab, tabWidth)), button -> selectTab(tab),
-                    () -> selectedTab == tab, tab.icon());
-            addRenderableWidget(tabButton);
-        }
         HtrIconButton closeButton = new HtrIconButton(
                 inGame
                         ? Math.max(8, contentLeft - closeWidth - HtrMenuSpacing.XS)
@@ -191,7 +207,7 @@ public final class ModuleMenuScreen extends Screen {
             initWaypointControls();
         } else if (selectedTab == Tab.PROFILES) {
             initProfileControls();
-        } else {
+        } else if (selectedTab == Tab.THEME) {
             initThemeControls();
         }
         if (selectedTab != Tab.MODS) {
@@ -205,8 +221,8 @@ public final class ModuleMenuScreen extends Screen {
         int sidebarContentLeft = 8;
         int sidebarContentWidth = Math.max(1, sidebarWidth - 16);
         int controlGap = HtrMenuSpacing.SM;
-        int firstActionY = 108;
-        int editY = firstActionY + (controlHeight + controlGap) * 3;
+        int bottom = this.height - 8;
+        int editY = bottom - controlHeight;
         sidebarEditHud = new AccentActionButton(
                 sidebarContentLeft,
                 editY,
@@ -217,13 +233,13 @@ public final class ModuleMenuScreen extends Screen {
                         this, modules, TansClient.preferences(), save, TansClient.hudProfiles()))
         );
         sidebarEditHud.setTooltip(Tooltip.create(UiTheme.text("Edit HUD layout")));
-        sidebarSaveProfile = UiActionButtons.withIcon(Button.builder(UiTheme.text("SAVE PROFILE"), button ->
+        sidebarSaveProfile = Button.builder(UiTheme.text("SAVE PROFILE"), button ->
                         saveAsNewProfile())
                 .tooltip(Tooltip.create(UiTheme.text("Save as new profile")))
-                .bounds(sidebarContentLeft, firstActionY + (controlHeight + controlGap) * 2,
+                .bounds(sidebarContentLeft, editY - controlHeight - controlGap,
                         sidebarContentWidth, controlHeight)
-                .build(), IconTexture.Icon.SAVE);
-        sidebarImport = UiActionButtons.withIcon(Button.builder(UiTheme.text("IMPORT CONFIG"), button -> {
+                .build();
+        sidebarImport = Button.builder(UiTheme.text("IMPORT CONFIG"), button -> {
                     try {
                         TansClient.importExportedModuleConfig();
                         statusMessage = "Imported module configuration.";
@@ -232,10 +248,10 @@ public final class ModuleMenuScreen extends Screen {
                     }
                 })
                 .tooltip(Tooltip.create(UiTheme.text("Import config")))
-                .bounds(sidebarContentLeft, firstActionY + controlHeight + controlGap,
+                .bounds(sidebarContentLeft, editY - (controlHeight + controlGap) * 2,
                         sidebarContentWidth, controlHeight)
-                .build(), IconTexture.Icon.UPLOAD);
-        sidebarExport = UiActionButtons.withIcon(Button.builder(UiTheme.text("EXPORT CONFIG"), button -> {
+                .build();
+        sidebarExport = Button.builder(UiTheme.text("EXPORT CONFIG"), button -> {
                     try {
                         statusMessage = "Exported to " + TansClient.exportModuleConfig().getFileName();
                     } catch (java.io.IOException error) {
@@ -243,18 +259,18 @@ public final class ModuleMenuScreen extends Screen {
                     }
                 })
                 .tooltip(Tooltip.create(UiTheme.text("Export config")))
-                .bounds(sidebarContentLeft, firstActionY,
+                .bounds(sidebarContentLeft, editY - (controlHeight + controlGap) * 3,
                         sidebarContentWidth, controlHeight)
-                .build(), IconTexture.Icon.DOWNLOAD);
+                .build();
 
         int profileY = 52;
         int editSize = 18;
         int profileWidth = Math.max(1, sidebarContentWidth - editSize - HtrMenuSpacing.XS);
-        profileButton = UiActionButtons.withIcon(Button.builder(profileLabel(),
+        profileButton = Button.builder(profileLabel(),
                         button -> profileDropdownOpen = !profileDropdownOpen)
                 .bounds(sidebarContentLeft, profileY, profileWidth, UiTheme.SMALL_CONTROL_HEIGHT)
                 .tooltip(Tooltip.create(UiTheme.text("Choose the active HUD profile")))
-                .build(), IconTexture.Icon.CHEVRON_DOWN);
+                .build();
         profileEditButton = new HtrIconButton(
                 sidebarContentLeft + profileWidth + HtrMenuSpacing.XS,
                 profileY,
@@ -269,35 +285,77 @@ public final class ModuleMenuScreen extends Screen {
         addRenderableWidget(sidebarExport);
         addRenderableWidget(sidebarImport);
         addRenderableWidget(sidebarSaveProfile);
-        addRenderableWidget(sidebarEditHud);
+
+        ClientMenuPhase3.SidebarLayout layout = ClientMenuPhase3.sidebarLayout(this.width, this.height);
+        int navigationY = Math.max(88, layout.top());
+        for (String label : ClientMenuPhase3.SIDEBAR_LABELS) {
+            String normalized = label.toLowerCase(Locale.ROOT);
+            MenuChipButton navigation = new MenuChipButton(
+                    sidebarContentLeft,
+                    navigationY,
+                    sidebarContentWidth,
+                    layout.rowHeight(),
+                    UiTheme.text(label),
+                    button -> navigateSidebar(normalized),
+                    () -> sidebarDestinationSelected(normalized),
+                    sidebarIcon(normalized));
+            navigation.setTooltip(Tooltip.create(UiTheme.text(label)));
+            addRenderableWidget(navigation);
+            navigationY += layout.rowHeight() + layout.gap();
+        }
+    }
+
+    private void navigateSidebar(String destination) {
+        switch (destination) {
+            case "edit hud" -> Minecraft.getInstance().setScreen(new HudEditorScreen(
+                    this, modules, TansClient.preferences(), save, TansClient.hudProfiles()));
+            case "mods" -> showTab(Tab.MODS);
+            case "profiles" -> showTab(Tab.PROFILES);
+            case "keybinds" -> Minecraft.getInstance().setScreen(new KeybindManagerScreen(this));
+            case "themes" -> Minecraft.getInstance().setScreen(new ThemeEditorScreen(this));
+            case "preferences" -> Minecraft.getInstance().setScreen(new UiPreferencesScreen(this));
+            case "changelog" -> showTab(Tab.CHANGELOG);
+            case "credits" -> showTab(Tab.CREDITS);
+            default -> throw new IllegalArgumentException("Unknown sidebar destination: " + destination);
+        }
+    }
+
+    private boolean sidebarDestinationSelected(String destination) {
+        return switch (destination) {
+            case "mods" -> selectedTab == Tab.MODS;
+            case "profiles" -> selectedTab == Tab.PROFILES;
+            case "changelog" -> selectedTab == Tab.CHANGELOG;
+            case "credits" -> selectedTab == Tab.CREDITS;
+            default -> false;
+        };
+    }
+
+    private static IconTexture.Icon sidebarIcon(String destination) {
+        return switch (destination) {
+            case "edit hud" -> IconTexture.Icon.MOVE;
+            case "mods" -> IconTexture.Icon.MODULES;
+            case "profiles" -> IconTexture.Icon.ACCOUNT;
+            case "keybinds" -> IconTexture.Icon.KEYBOARD;
+            case "themes" -> IconTexture.Icon.THEME;
+            case "preferences" -> IconTexture.Icon.GEAR;
+            case "changelog" -> IconTexture.Icon.EDIT;
+            case "credits" -> IconTexture.Icon.SKINS;
+            default -> null;
+        };
     }
 
     private void initModuleControls() {
         int contentWidth = moduleGridWidth();
         int toolbarY = Minecraft.getInstance().player != null ? 68 : 42;
-        int sortWidth = Math.min(92, Math.max(40, contentWidth / 7));
-        String[] fullFilters = {"ALL", "NEW", "HUD", "COMBAT", "UTILITY", "VISUAL", "PERF", "FAV"};
-        String[] compactFilters = {"ALL", "NEW", "HUD", "PVP", "UTIL", "VIS", "PERF", "FAV"};
-        String[] narrowFilters = {"A", "N", "H", "C", "U", "V", "P", "F"};
-        boolean compact = contentWidth < 500;
-        String[] filters = contentWidth < 480 ? narrowFilters : compact ? compactFilters : fullFilters;
+        int sortWidth = Math.min(92, Math.max(40, contentWidth / 8));
+        String[] filters = ClientMenuPhase3.MODULE_FILTER_LABELS.toArray(String[]::new);
+        boolean compact = contentWidth < 620;
         int filterGap = HtrMenuSpacing.XS;
         int[] widths = filterWidths(filters, contentWidth < 360 ? HtrMenuSpacing.XS : HtrMenuSpacing.SM);
         int filterWidth = sum(widths) + filterGap * (filters.length - 1);
         int toolbarGap = HtrMenuSpacing.XS;
-        if (contentWidth >= 480) {
-            int minimumSearchWidth = 72;
-            if (filterWidth + sortWidth + toolbarGap * 2 + minimumSearchWidth > contentWidth) {
-                filters = compactFilters;
-                widths = filterWidths(filters, HtrMenuSpacing.XS);
-                filterWidth = sum(widths) + filterGap * (filters.length - 1);
-                compact = true;
-                if (filterWidth + sortWidth + toolbarGap * 2 + minimumSearchWidth > contentWidth) {
-                    filters = narrowFilters;
-                    widths = filterWidths(filters, HtrMenuSpacing.XS);
-                    filterWidth = sum(widths) + filterGap * (filters.length - 1);
-                }
-            }
+        int minimumSearchWidth = 88;
+        if (filterWidth + sortWidth + toolbarGap * 2 + minimumSearchWidth <= contentWidth) {
             int searchWidth = Math.max(40,
                     contentWidth - filterWidth - sortWidth - toolbarGap * 2);
             int filterX = contentLeft;
@@ -309,16 +367,25 @@ public final class ModuleMenuScreen extends Screen {
             searchBox = createSearchBox(searchX, toolbarY, searchWidth, searchText);
             addRenderableWidget(searchBox);
             addSortButton(searchX + searchWidth + toolbarGap, toolbarY, sortWidth, compact);
+            moduleControlsBottom = toolbarY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
         } else {
-            int filterX = contentLeft;
-            for (int index = 0; index < filters.length; index++) {
-                addFilterButton(filters[index], filterX, toolbarY, widths[index]);
-                filterX += widths[index] + filterGap;
+            int split = (filters.length + 1) / 2;
+            int chipRows = 0;
+            for (int start = 0; start < filters.length; start += split) {
+                int filterX = contentLeft;
+                int row = start / split;
+                for (int index = start; index < Math.min(filters.length, start + split); index++) {
+                    addFilterButton(filters[index], filterX, toolbarY + row * 20, widths[index]);
+                    filterX += widths[index] + filterGap;
+                }
+                chipRows++;
             }
+            int searchY = toolbarY + chipRows * 20;
             int searchWidth = Math.max(40, contentWidth - sortWidth - toolbarGap);
-            searchBox = createSearchBox(contentLeft, toolbarY + 20, searchWidth, searchText);
+            searchBox = createSearchBox(contentLeft, searchY, searchWidth, searchText);
             addRenderableWidget(searchBox);
-            addSortButton(contentLeft + searchWidth + toolbarGap, toolbarY + 20, sortWidth, compact);
+            addSortButton(contentLeft + searchWidth + toolbarGap, searchY, sortWidth, compact);
+            moduleControlsBottom = searchY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
         }
 
         cardWidgets.clear();
@@ -365,23 +432,13 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private void addFilterButton(String label, int x, int y, int width) {
-        String filter = switch (label) {
-            case "ALL", "A" -> "ALL";
-            case "NEW", "N" -> "NEW";
-            case "HUD", "H" -> "HUD";
-            case "COMBAT", "PVP", "C" -> "COMBAT";
-            case "UTILITY", "UTIL", "U" -> "UTILITY";
-            case "VISUAL", "VIS", "V" -> "VISUAL";
-            case "PERF", "P" -> "PERF";
-            default -> "FAV";
-        };
         MenuChipButton chip = new MenuChipButton(
                 x, y, width, UiTheme.SMALL_CONTROL_HEIGHT, UiTheme.text(label), button -> {
-                    selectedFilter = filter;
+                    selectedFilter = label;
                     scrollOffset = 0;
                     displayedScrollOffset = 0;
                     refreshCards();
-                }, () -> selectedFilter.equals(filter), null);
+                }, () -> selectedFilter.equals(label), null);
         addRenderableWidget(chip);
     }
 
@@ -777,18 +834,6 @@ public final class ModuleMenuScreen extends Screen {
                 + paragraphHeight("The theme is shared by HUD profiles and saved with this Minecraft instance.")
                 + HtrMenuSpacing.MD;
         int buttonWidth = Math.max(1, Math.min(280, this.width - contentLeft - 20));
-        addRenderableWidget(Button.builder(UiTheme.text("Edit in-game theme"), button ->
-                        Minecraft.getInstance().setScreen(new ThemeEditorScreen(this)))
-                .bounds(contentLeft, y, buttonWidth,
-                        UiButtonRenderer.BUTTON_HEIGHT)
-                .build());
-        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.SM;
-        addRenderableWidget(Button.builder(UiTheme.text("Title/loading background"), button ->
-                        Minecraft.getInstance().setScreen(new BackgroundEditorScreen(this)))
-                .bounds(contentLeft, y, buttonWidth,
-                        UiButtonRenderer.BUTTON_HEIGHT)
-                .build());
-        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.SM;
         addRenderableWidget(Button.builder(UiTheme.text("Use launcher theme"), button -> {
                     try {
                         TansClient.resetThemeOverride();
@@ -903,8 +948,12 @@ public final class ModuleMenuScreen extends Screen {
                 renderWaypoints(graphics);
             } else if (selectedTab == Tab.PROFILES) {
                 renderProfiles(graphics);
-            } else {
+            } else if (selectedTab == Tab.THEME) {
                 renderTheme(graphics);
+            } else if (selectedTab == Tab.CHANGELOG) {
+                renderChangelog(graphics);
+            } else {
+                renderCredits(graphics);
             }
             graphics.disableScissor();
             renderTabContentScrollbar(graphics);
@@ -1142,7 +1191,8 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int moduleCardsTop() {
-        return Minecraft.getInstance().player != null ? 112 : CONTENT_TOP;
+        return Math.max(Minecraft.getInstance().player != null ? 112 : CONTENT_TOP,
+                moduleControlsBottom);
     }
 
     private double maximumCardScrollOffset(int columns, int viewportHeight) {
@@ -1161,7 +1211,9 @@ public final class ModuleMenuScreen extends Screen {
         UiText.drawTracked(graphics, this.font, "PROFILE", sidebarLeft + 8, 41, UiTheme.TEXT_MUTED, 1);
         graphics.fill(sidebarLeft + 8, 74, sidebarRight - 8, 75, UiTheme.BORDER);
         graphics.drawString(this.font, UiTheme.text(sidebarWidth < 140 ? "CONFIG" : "CONFIGURATION"),
-                sidebarLeft + 8, 88,
+                sidebarLeft + 8, Math.max(88, this.height - HtrMenuSpacing.MD
+                        - (sidebarEditHud.getHeight() + HtrMenuSpacing.SM) * 4
+                        - this.font.lineHeight - HtrMenuSpacing.SM),
                 UiTheme.TEXT_MUTED, false);
     }
 
@@ -1545,20 +1597,12 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private boolean matchesFilter(Module module) {
-        return switch (selectedFilter) {
-            case "ALL" -> true;
-            case "HUD" -> module.category() == ModuleCategory.HUD || module.category() == ModuleCategory.SERVER;
-            case "NEW" -> module.isNew();
-            case "COMBAT" -> module.category() == ModuleCategory.COMBAT
-                    || COMBAT_FILTER_IDS.contains(module.id());
-            case "UTILITY" -> module.category() == ModuleCategory.UTILITY
-                    || module.category() == ModuleCategory.MECHANIC;
-            case "VISUAL" -> module.category() == ModuleCategory.VISUAL;
-            case "PERF" -> module.category() == ModuleCategory.PERFORMANCE
-                    || module.id().equals("particle-changer");
-            case "FAV" -> module.isFavorite();
-            default -> false;
-        };
+        return ClientMenuPhase3.matchesFilter(
+                selectedFilter,
+                module.category().name(),
+                module.id(),
+                module.isFavorite(),
+                module.isNew());
     }
 
     private static String moduleCategoryLabel(Module module) {
@@ -1654,6 +1698,8 @@ public final class ModuleMenuScreen extends Screen {
                 case PROFILES -> "PRO";
                 case THEME -> "THM";
                 case WAYPOINTS -> "WPT";
+                case CHANGELOG -> "LOG";
+                case CREDITS -> "INFO";
             };
         }
         return switch (tab) {
@@ -1662,6 +1708,8 @@ public final class ModuleMenuScreen extends Screen {
             case PROFILES -> "PROF";
             case THEME -> "THEME";
             case WAYPOINTS -> "WAYPTS";
+            case CHANGELOG -> "CHANGES";
+            case CREDITS -> "CREDITS";
         };
     }
 
@@ -1670,7 +1718,9 @@ public final class ModuleMenuScreen extends Screen {
         SETTINGS("SETTINGS", IconTexture.Icon.GEAR),
         PROFILES("PROFILES", IconTexture.Icon.ACCOUNT),
         THEME("THEME", IconTexture.Icon.THEME),
-        WAYPOINTS("WAYPOINTS", IconTexture.Icon.WAYPOINT);
+        WAYPOINTS("WAYPOINTS", IconTexture.Icon.WAYPOINT),
+        CHANGELOG("CHANGELOG", IconTexture.Icon.EDIT),
+        CREDITS("CREDITS", IconTexture.Icon.SKINS);
 
         private final String title;
         private final IconTexture.Icon icon;

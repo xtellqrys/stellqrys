@@ -53,4 +53,30 @@ class ModuleRegistryLayoutTest {
             assertTrue(manager.find(id).orElseThrow().isNew(), id + " must have the NEW badge");
         }
     }
+
+    @Test
+    void menuDestinationsAndKeystrokesOptionsAreVersionStable() {
+        assertEquals(Set.of(
+                "MODS", "SETTINGS", "PROFILES", "THEME",
+                "CHANGELOG", "CREDITS"
+        ), Set.of(ModuleMenuScreen.Tab.values()).stream()
+                .map(Enum::name)
+                .collect(Collectors.toSet()));
+
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        ModuleManager manager = new ModuleManager();
+        ClientModules.register(manager, new ClientInputState());
+        Module keystrokes = manager.find("key-strokes").orElseThrow();
+        Set<String> keystrokesSettings = keystrokes.settings().stream()
+                .map(setting -> setting.id())
+                .collect(Collectors.toSet());
+        assertTrue(keystrokesSettings.containsAll(Set.of(
+                "key-size", "pressed-color", "unpressed-color", "pressed-text-color",
+                "fade-time", "show-clicks", "show-cps", "show-lmb-cps", "show-rmb-cps",
+                "show-movement-keys", "show-space-bar", "replace-key-names-with-arrows",
+                "show-border", "inner-border", "inner-border-thickness", "inner-border-color",
+                "show-shift", "show-ctrl"
+        )));
+    }
 }

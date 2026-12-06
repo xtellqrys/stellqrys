@@ -12,11 +12,11 @@ pub mod game_paths;
 pub mod htr_client;
 pub mod java;
 pub mod manifest;
-pub mod media;
 pub mod microsoft;
 pub mod paths;
 pub mod performance_pack;
 pub mod presence;
+pub mod release_art;
 pub mod resource_packs;
 pub mod secrets;
 pub mod skins;
@@ -24,6 +24,8 @@ pub mod system_info;
 pub mod texture;
 pub mod theme_pack;
 pub mod updater;
+
+pub const SUPPORTED_MINECRAFT_VERSIONS: &[&str] = &["1.21.11"];
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

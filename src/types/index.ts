@@ -93,6 +93,7 @@ export interface GameProfile {
     enabled: boolean;
     mods: Record<PerformancePackModKey, boolean>;
   };
+  modMenu?: boolean;
   isDefault: boolean;
   createdAt: number;
   updatedAt: number;
@@ -102,10 +103,12 @@ export const PERFORMANCE_PACK_MOD_KEYS = [
   'sodium',
   'iris',
   'entity-culling',
-  'ferrite-core',
-  'lithium',
-  'immediately-fast',
-  'cloth-config',
+  'sodium-extra',
+  'reeses-sodium-options',
+  'more-culling',
+  'ebe-reloaded',
+  'particle-core',
+  'dynamic-fps',
 ] as const;
 
 export type PerformancePackModKey = typeof PERFORMANCE_PACK_MOD_KEYS[number];
@@ -120,14 +123,6 @@ export interface TexturePack {
   isValid: boolean;
   isEnabled: boolean;
   icon?: string;
-}
-
-export interface MusicTrack {
-  id: string;
-  name: string;
-  path: string;
-  isDefault: boolean;
-  duration?: number;
 }
 
 export interface MediaBridgeConfig {
@@ -175,14 +170,6 @@ export interface AppSettings {
   discordRichPresenceEnabled: boolean;
   newsFeedUrl?: string;
   background: ThemeBackground;
-  music: {
-    enabled: boolean;
-    showPlayer: boolean;
-    volume: number;
-    trackId: string;
-    autoPauseOnLaunch: boolean;
-    autoPauseOnHidden: boolean;
-  };
   game: {
     javaPath: string;
     automaticMemory: boolean;
@@ -254,9 +241,9 @@ export interface DiagnosticData {
 }
 
 // [ADDED] Mods is a first-class navigation destination.
-export type TabId = 'play' | 'profiles' | 'accounts' | 'mods' | 'find-mods' | 'stats' | 'textures' | 'skins' | 'news' | 'settings' | 'about';
+export type TabId = 'play' | 'profiles' | 'accounts' | 'find-mods' | 'stats' | 'skins' | 'news' | 'settings' | 'about';
 
 export interface OnboardingState {
-  step: 'welcome' | 'account' | 'version' | 'texturePack' | 'music' | 'theme' | 'finish' | 'complete';
+  step: 'welcome' | 'account' | 'version' | 'texturePack' | 'theme' | 'finish' | 'complete';
   completedSteps: string[];
 }

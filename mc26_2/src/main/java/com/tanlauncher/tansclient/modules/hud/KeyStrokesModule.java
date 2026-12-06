@@ -16,10 +16,13 @@ public final class KeyStrokesModule extends HudModule {
             new NumberSetting("key-size", "Box size", "", 20, 12, 32, 2)
     );
     private final ColorSetting pressedColor = addSetting(
-            new ColorSetting("pressed-color", "Pressed color", "", UiTheme.ACCENT)
+            new ColorSetting("pressed-color", "Background color (pressed)", "", UiTheme.ACCENT)
     );
     private final ColorSetting unpressedColor = addSetting(
-            new ColorSetting("unpressed-color", "Unpressed color", "", 0xBB1A1D24)
+            new ColorSetting("unpressed-color", "Background color", "", 0xBB1A1D24)
+    );
+    private final ColorSetting pressedTextColor = addSetting(
+            new ColorSetting("pressed-text-color", "Text color (pressed)", "", 0xFFFFFFFF)
     );
     private final NumberSetting fadeTime = addSetting(
             new NumberSetting("fade-time", "Fade delay (ms)", "", 150, 0, 1_000, 50)
@@ -44,6 +47,9 @@ public final class KeyStrokesModule extends HudModule {
     );
     private final BooleanSetting replaceNamesWithArrows = addSetting(
             new BooleanSetting("replace-key-names-with-arrows", "Replace names with arrows", "", false)
+    );
+    private final BooleanSetting showBorder = addSetting(
+            new BooleanSetting("show-border", "Border", "", true)
     );
     private final BooleanSetting innerBorder = addSetting(
             new BooleanSetting("inner-border", "Inner border", "", true)
@@ -146,14 +152,39 @@ public final class KeyStrokesModule extends HudModule {
                 : Math.max(0.0f, 1.0f - elapsed / fadeTime.value().floatValue());
         int fill = styledColor(HudDrawing.blend(unpressedColor.value(), pressedColor.value(), fade));
         graphics.fill(x, y, x + width, y + height, fill);
-        if (innerBorder.value()) {
-            int border = Math.min(innerBorderThickness.value().intValue(), Math.min(width, height) / 2);
-            int color = styledColor(innerBorderColor.value());
+        int minDimension = Math.min(width, height);
+        int maxBorder = Math.max(0, (minDimension - 1) / 2);
+        int outerBorder = 0;
+        if (showBorder.value()) {
+            int border = Math.min(borderThickness(), maxBorder);
+            int color = styledColor(borderColor());
             if (border > 0) {
                 graphics.fill(x, y, x + width, y + border, color);
                 graphics.fill(x, y + height - border, x + width, y + height, color);
                 graphics.fill(x, y + border, x + border, y + height - border, color);
                 graphics.fill(x + width - border, y + border, x + width, y + height - border, color);
+                outerBorder = border;
+            }
+        }
+        if (innerBorder.value()) {
+            int inset = Math.min(maxBorder, outerBorder + GAP);
+            int innerWidth = width - inset * 2;
+            int innerHeight = height - inset * 2;
+            int border = Math.min(
+                    innerBorderThickness.value().intValue(),
+                    Math.max(0, (Math.min(innerWidth, innerHeight) - 1) / 2)
+            );
+            int color = styledColor(innerBorderColor.value());
+            if (border > 0 && innerWidth > 0 && innerHeight > 0) {
+                int innerX = x + inset;
+                int innerY = y + inset;
+                graphics.fill(innerX, innerY, innerX + innerWidth, innerY + border, color);
+                graphics.fill(innerX, innerY + innerHeight - border,
+                        innerX + innerWidth, innerY + innerHeight, color);
+                graphics.fill(innerX, innerY + border,
+                        innerX + border, innerY + innerHeight - border, color);
+                graphics.fill(innerX + innerWidth - border, innerY + border,
+                        innerX + innerWidth, innerY + innerHeight - border, color);
             }
         }
         HudDrawing.drawCenteredText(
@@ -163,7 +194,7 @@ public final class KeyStrokesModule extends HudModule {
                 label,
                 x + width / 2,
                 y + (height - client.font.lineHeight) / 2,
-                0xFFF0F0F2
+                styledColor(HudDrawing.blend(textColor(), pressedTextColor.value(), fade))
         );
     }
 

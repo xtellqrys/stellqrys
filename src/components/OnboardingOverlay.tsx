@@ -6,8 +6,7 @@ import { useAccountStore } from '../stores/appStore';
 import { useVersionStore } from '../stores/appStore';
 import { useProfileStore } from '../stores/appStore';
 import { useTexturePackStore } from '../stores/appStore';
-import { useMusicStore } from '../stores/appStore';
-import { Play, UserPlus, ArrowRight, ArrowLeft, Check, Loader2, FolderOpen, Music, Image, Settings, CheckCircle, ChevronDown, Search } from 'lucide-react';
+import { Play, UserPlus, ArrowRight, ArrowLeft, Check, Loader2, FolderOpen, Image, Settings, CheckCircle, ChevronDown, Search } from 'lucide-react';
 import {
   authenticateMicrosoft,
   authenticateOffline,
@@ -25,7 +24,6 @@ const steps = [
   { id: 'account', title: 'Account', description: 'Sign in with Microsoft or create a local offline profile', icon: UserPlus },
   { id: 'version', title: 'Version', description: 'Choose a supported Fabric profile', icon: Settings },
   { id: 'texturePack', title: 'Texture Pack', description: 'Add your custom texture pack (optional)', icon: Image },
-  { id: 'music', title: 'Background Music', description: 'Set up background music for the launcher', icon: Music },
   { id: 'theme', title: 'Theme', description: 'Choose the launcher appearance', icon: Settings },
   { id: 'finish', title: 'Ready', description: 'Review your setup', icon: CheckCircle },
 ] as const;
@@ -36,7 +34,6 @@ export function OnboardingOverlay() {
   const { selectedVersionId, setSelectedVersion } = useVersionStore();
   const { profiles, activeProfileId, updateProfile } = useProfileStore();
   const { addPack, packs } = useTexturePackStore();
-  const { addTrack, tracks, setCurrentTrack, resetCurrentTrack, currentTrackId } = useMusicStore();
 
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -52,8 +49,6 @@ export function OnboardingOverlay() {
 
   const currentStep = steps[currentStepIndex];
   const isAuthenticating = authenticatingProvider !== null;
-  const currentMusicTrack = tracks.find((track) => track.id === currentTrackId);
-  const selectedMusicPath = currentMusicTrack && !currentMusicTrack.isDefault ? currentMusicTrack.path : '';
   const hasActiveAccount = !!activeAccountId && accounts.some((account) => account.id === activeAccountId);
   const filteredVersions = HTR_CLIENT_VERSIONS.filter((version) =>
     `fabric ${version.minecraftVersion}`.includes(versionSearch.trim().toLowerCase())
@@ -222,24 +217,6 @@ export function OnboardingOverlay() {
     }
   };
 
-  const handleBrowseMusic = async () => {
-    try {
-      const path = await selectFile({
-        title: 'Select Music File',
-        filters: [{ name: 'Audio', extensions: ['mp3', 'ogg', 'wav', 'flac', 'm4a'] }],
-      });
-      if (!path) return;
-      const name = path.split(/[\\/]/).pop() || 'Custom Track';
-      const track = addTrack({ name, path, isDefault: false });
-      setCurrentTrack(track.id);
-      addLog({ level: 'info', message: `Added music track: ${name}` });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setErrors({ music: message });
-      addLog({ level: 'error', message: 'Could not open music picker', context: { error: message } });
-    }
-  };
-
   const renderStep = () => {
     switch (currentStep.id) {
       case 'welcome':
@@ -359,6 +336,15 @@ export function OnboardingOverlay() {
                   </span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${isVersionPickerOpen ? 'rotate-180' : ''}`} />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectFabricVersion('1.21.11')}
+                  className="mt-2 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-small hover:bg-surface-elevated"
+                >
+                  <span className="font-mono">Minecraft 1.21.11 · Fabric Loader 0.20.1</span>
+                  {getSupportedHtrVersion(selectedVersionId || '')?.minecraftVersion === '1.21.11'
+                    && <CheckCircle className="h-4 w-4 text-primary" />}
+                </button>
 
                 <AnchoredPopover
                   id="onboarding-version-popover"
@@ -375,7 +361,7 @@ export function OnboardingOverlay() {
                         type="search"
                         value={versionSearch}
                         onChange={(event) => setVersionSearch(event.target.value)}
-                        placeholder="Search 1.21.11 or 26.2"
+                        placeholder="Search 1.21.11"
                         aria-label="Search supported Minecraft releases"
                         className="input pl-9"
                       />
@@ -494,62 +480,6 @@ export function OnboardingOverlay() {
           </div>
         );
 
-      case 'music':
-        return (
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <label className="label">Background Music</label>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => void handleBrowseMusic()}
-                  disabled={isProcessing}
-                  className="btn-secondary flex-1 justify-center"
-                >
-                  <FolderOpen className="h-4 w-4 mr-1" />
-                  Browse for Music
-                </button>
-                <button
-                  onClick={resetCurrentTrack}
-                  disabled={!selectedMusicPath}
-                  className="btn-secondary"
-                >
-                  <Music className="h-4 w-4 mr-1" />
-                  Use Default
-                </button>
-              </div>
-              <p className="truncate text-caption text-text-muted" title={selectedMusicPath || undefined}>
-                {selectedMusicPath ? `Selected: ${selectedMusicPath}` : 'No custom music selected'}
-              </p>
-              {errors.music && <p className="text-caption text-danger">{errors.music}</p>}
-            </div>
-
-            {tracks.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-caption text-text-muted">Available tracks:</p>
-                {tracks.map((track) => (
-                  <button
-                    key={track.id}
-                    onClick={() => setCurrentTrack(track.id)}
-                    className={`w-full card p-3 flex items-center justify-between text-left ${
-                      track.id === currentTrackId ? 'border-primary/30 bg-primary/5' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Music className={`h-5 w-5 ${track.id === currentTrackId ? 'text-primary' : 'text-text-subtle'}`} />
-                      <div>
-                        <p className="font-medium">{track.name}</p>
-                        <p className="text-caption text-text-muted">{track.isDefault ? 'Default track' : 'Custom track'}</p>
-                      </div>
-                    </div>
-                    {track.id === currentTrackId && <Check className="h-5 w-5 text-primary" />}
-                  </button>
-                ))}
-              </div>
-            )}
-
-          </div>
-        );
-
       case 'theme':
         return (
           <div className="space-y-4">
@@ -602,7 +532,7 @@ export function OnboardingOverlay() {
               </div>
               <div className="rounded-lg bg-surface p-3">
                 <dt className="text-small text-text-subtle">Optional content</dt>
-                <dd className="mt-1 font-medium">{packs.length} texture packs · {tracks.length} music tracks</dd>
+                <dd className="mt-1 font-medium">{packs.length} texture packs</dd>
               </div>
             </dl>
           </div>

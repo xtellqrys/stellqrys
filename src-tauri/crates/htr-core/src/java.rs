@@ -62,6 +62,16 @@ pub fn detect_java() -> Result<Vec<String>, String> {
         .collect())
 }
 
+pub fn detect_java_for_major(required_major: u32) -> Result<Vec<String>, String> {
+    let mut matching = Vec::new();
+    for candidate in detect_java()? {
+        if major_version(&candidate).ok() == Some(required_major) {
+            matching.push(candidate);
+        }
+    }
+    Ok(matching)
+}
+
 pub fn ensure_runtime(
     required_major: u32,
     app_data_dir: &Path,
