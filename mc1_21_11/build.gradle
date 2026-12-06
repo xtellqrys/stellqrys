@@ -3,6 +3,7 @@ plugins {
 }
 
 import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
 import java.security.MessageDigest
 
 def bundledModsFile = file("../gradle/bundled-mods.json")
@@ -184,6 +185,14 @@ processResources {
                 "version": project.version,
                 "minecraft_version": project.minecraft_1_21_11
         )
+    }
+    doLast {
+        def metadataFile = file("${destinationDir}/fabric.mod.json")
+        def metadata = new JsonSlurper().parse(metadataFile)
+        metadata.jars = bundledArtifacts.collect { mod ->
+            ["file": "META-INF/jars/${mod.filename}".toString()]
+        }
+        metadataFile.text = JsonOutput.toJson(metadata)
     }
 }
 
