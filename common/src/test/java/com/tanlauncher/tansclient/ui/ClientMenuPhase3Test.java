@@ -17,7 +17,7 @@ class ClientMenuPhase3Test {
         ), ClientMenuPhase3.SIDEBAR_LABELS);
         assertEquals(List.of(
                 "All", "Favorites", "Performance", "Visuals",
-                "HUD", "Utility", "Quality of Life", "Other"
+                "HUD", "Utility",                 "Quality", "Other"
         ), ClientMenuPhase3.MODULE_FILTER_LABELS);
     }
 
