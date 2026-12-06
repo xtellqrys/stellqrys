@@ -411,13 +411,13 @@ public final class ModuleMenuScreen extends Screen {
         int toolbarGap = HtrMenuSpacing.XS;
         int filterX = contentLeft;
         int availableFilterWidth = Math.max(1, contentWidth - sortWidth - toolbarGap);
+        int equalFilterWidth = Math.max(
+                36,
+                (availableFilterWidth - HtrMenuSpacing.XS * (filters.length - 1)) / filters.length
+        );
         for (int index = 0; index < filters.length; index++) {
-            int width = Math.min(widths[index], availableFilterWidth);
-            if (filterX + width > contentLeft + availableFilterWidth) {
-                break;
-            }
-            addFilterButton(filters[index], filterX, toolbarY, width);
-            filterX += width + filterGap;
+            addFilterButton(filters[index], filterX, toolbarY, equalFilterWidth);
+            filterX += equalFilterWidth + filterGap;
         }
         addSortButton(contentLeft + availableFilterWidth + toolbarGap, toolbarY, sortWidth, contentWidth < 620);
         moduleControlsBottom = toolbarY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
