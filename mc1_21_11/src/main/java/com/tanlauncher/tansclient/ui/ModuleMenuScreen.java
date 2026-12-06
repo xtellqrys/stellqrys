@@ -1119,7 +1119,7 @@ public final class ModuleMenuScreen extends Screen {
                     ? "Configure " + cardTitles.getOrDefault(module, module.name()) + "."
                     : String.join(" ", cardDescriptionLines.get(module));
             graphics.drawCenteredString(this.font, UiTheme.text(trimToWidth(description, cardWidth - cardPadding * 2)),
-                    left + cardWidth / 2, titleY + this.font.lineHeight + 3, UiTheme.TEXT_SECONDARY);
+                    left + cardWidth / 2, titleY + this.font.lineHeight + 4, UiTheme.TEXT_SECONDARY);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
                     left + cardWidth / 2, titleY, UiTheme.TEXT);
@@ -1177,11 +1177,8 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int calculateCardHeight() {
-        int compact = this.width < 700 ? 12 : 0;
-        int height = this.height < 480 ? 88 : UiMetrics.CARD_MIN_HEIGHT;
-        int minHeight = Math.max(height - compact, 74);
-        return Math.max(minHeight, Math.min(this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT,
-                minHeight));
+        int height = this.height < 480 ? 92 : UiMetrics.CARD_MIN_HEIGHT;
+        return Math.max(88, Math.min(this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT, height));
     }
 
     private int moduleGridWidth() {
@@ -1726,7 +1723,7 @@ public final class ModuleMenuScreen extends Screen {
 
         @Override
         public int buttonFillColor() {
-            return isSelected() ? UiTheme.CARD_HOVER : UiTheme.SIDEBAR;
+            return isSelected() ? UiTheme.CARD_HOVER : 0;
         }
 
     }
