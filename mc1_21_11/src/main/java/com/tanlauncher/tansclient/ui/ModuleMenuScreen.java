@@ -1113,6 +1113,11 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
+            String description = cardDescriptionLines.getOrDefault(module, List.of()).isEmpty()
+                    ? "Configure " + cardTitles.getOrDefault(module, module.name()) + "."
+                    : String.join(" ", cardDescriptionLines.get(module));
+            graphics.drawCenteredString(this.font, UiTheme.text(trimToWidth(description, cardWidth - cardPadding * 2)),
+                    left + cardWidth / 2, titleY + this.font.lineHeight + 3, UiTheme.TEXT_SECONDARY);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
                     left + cardWidth / 2, titleY, UiTheme.TEXT);
@@ -1202,8 +1207,9 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int moduleCardsTop() {
-        return Math.max(Minecraft.getInstance().player != null ? 112 : CONTENT_TOP,
+        int base = Math.max(Minecraft.getInstance().player != null ? 112 : CONTENT_TOP,
                 moduleControlsBottom);
+        return base + 16;
     }
 
     private double maximumCardScrollOffset(int columns, int viewportHeight) {
@@ -1264,6 +1270,10 @@ public final class ModuleMenuScreen extends Screen {
                     UiTheme.text(entry.loaded() ? "Loaded" : "Failed"),
                     this.width - 80, bundledY,
                     entry.loaded() ? UiTheme.ACCENT : UiTheme.DANGER);
+            if (!entry.loaded()) {
+                graphics.drawString(this.font, UiTheme.text(entry.reason()),
+                        contentLeft, bundledY + 12, UiTheme.DANGER);
+            }
         }
     }
 

@@ -51,11 +51,23 @@ public final class BundledPerformanceMods {
                             break;
                         }
                     }
-                    boolean loaded = FabricLoader.getInstance()
-                            .getModContainer(id)
-                            .isPresent();
+                    String[] aliases = aliases(id);
+                    ModContainer loadedContainer = null;
+                    for (String alias : aliases) {
+                        loadedContainer = FabricLoader.getInstance()
+                                .getModContainer(alias)
+                                .orElse(null);
+                        if (loadedContainer != null) break;
+                    }
+                    boolean loaded = loadedContainer != null;
+                    String reason = loaded
+                            ? "Loaded"
+                            : "Not loaded: Fabric Loader could not find the nested mod metadata";
+                    if (loaded && loadedContainer != null) {
+                        version = loadedContainer.getMetadata().getVersion().getFriendlyString();
+                    }
                     entries.put(id, new Entry(id, name, version, "Performance",
-                            "Bundled with HTR Client", license, "", loaded));
+                            "Bundled with HTR Client", license, "", loaded, reason));
                 }
             } catch (Exception error) {
                 LOGGER.warn("Could not read bundled performance mod metadata; using bundled fallback.", error);
@@ -68,16 +80,28 @@ public final class BundledPerformanceMods {
 
     private static Map<String, Entry> fallback() {
         Map<String, Entry> map = new LinkedHashMap<>();
-        map.put("ferrite-core", new Entry("ferrite-core", "FerriteCore", "Bundled", "Memory", "Reduces memory use", "MIT", "", true));
-        map.put("lithium", new Entry("lithium", "Lithium", "Bundled", "World", "Optimizes game systems", "LGPL-3.0-only", "", true));
-        map.put("immediately-fast", new Entry("immediately-fast", "ImmediatelyFast", "Bundled", "Rendering", "Optimizes immediate-mode rendering", "LGPL-3.0-or-later", "", true));
-        map.put("cloth-config", new Entry("cloth-config", "Cloth Config API", "Bundled", "Other", "Configuration support", "LGPL-3.0-only", "", true));
-        map.put("badoptimizations", new Entry("badoptimizations", "BadOptimizations", "Bundled", "Performance", "Optimizes non-rendering behavior", "ISC", "", true));
-        map.put("language-reload", new Entry("language-reload", "Language Reload", "Bundled", "Memory", "Reduces load and language switching time", "MIT", "", true));
-        map.put("fastquit", new Entry("fastquit", "FastQuit", "Bundled", "Memory", "Faster world quit flow", "MIT", "", true));
-        map.put("fast-ip-ping", new Entry("fast-ip-ping", "Fast IP Ping", "Bundled", "Network", "Skips reverse DNS lookups", "LGPL-3.0-only", "", true));
-        map.put("krypton", new Entry("krypton", "Krypton", "Bundled", "Network", "Optimizes the networking stack", "LGPL-3.0-only", "", true));
+        map.put("ferrite-core", new Entry("ferrite-core", "FerriteCore", "Bundled", "Memory", "Reduces memory use", "MIT", "", true, "Loaded"));
+        map.put("lithium", new Entry("lithium", "Lithium", "Bundled", "World", "Optimizes game systems", "LGPL-3.0-only", "", true, "Loaded"));
+        map.put("immediately-fast", new Entry("immediately-fast", "ImmediatelyFast", "Bundled", "Rendering", "Optimizes immediate-mode rendering", "LGPL-3.0-or-later", "", true, "Loaded"));
+        map.put("cloth-config", new Entry("cloth-config", "Cloth Config API", "Bundled", "Other", "Configuration support", "LGPL-3.0-only", "", true, "Loaded"));
+        map.put("badoptimizations", new Entry("badoptimizations", "BadOptimizations", "Bundled", "Performance", "Optimizes non-rendering behavior", "ISC", "", true, "Loaded"));
+        map.put("language-reload", new Entry("language-reload", "Language Reload", "Bundled", "Memory", "Reduces load and language switching time", "MIT", "", true, "Loaded"));
+        map.put("fastquit", new Entry("fastquit", "FastQuit", "Bundled", "Memory", "Faster world quit flow", "MIT", "", true, "Loaded"));
+        map.put("fast-ip-ping", new Entry("fast-ip-ping", "Fast IP Ping", "Bundled", "Network", "Skips reverse DNS lookups", "LGPL-3.0-only", "", true, "Loaded"));
+        map.put("krypton", new Entry("krypton", "Krypton", "Bundled", "Network", "Optimizes the networking stack", "LGPL-3.0-only", "", true, "Loaded"));
         return map;
+    }
+
+    private static String[] aliases(String id) {
+        return switch (id) {
+            case "immediately-fast" -> new String[]{"immediatelyfast", "immediately-fast"};
+            case "ferrite-core" -> new String[]{"ferrite-core", "ferritecore"};
+            case "cloth-config" -> new String[]{"cloth-config", "clothconfig"};
+            case "fast-ip-ping" -> new String[]{"fast-ip-ping", "fastipping"};
+            case "language-reload" -> new String[]{"language-reload", "languagereload"};
+            case "badoptimizations" -> new String[]{"badoptimizations"};
+            default -> new String[]{id, id.replace("-", "")};
+        };
     }
 
     public record Entry(
@@ -88,6 +112,7 @@ public final class BundledPerformanceMods {
             String description,
             String license,
             String author,
-            boolean loaded
+            boolean loaded,
+            String reason
     ) {}
 }
