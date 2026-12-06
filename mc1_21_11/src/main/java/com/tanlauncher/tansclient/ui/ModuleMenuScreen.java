@@ -1488,11 +1488,16 @@ public final class ModuleMenuScreen extends Screen {
             widgets.favorite.setWidth(18);
             widgets.favorite.setHeight(18);
             int controlY = cardTop + cardHeight - padding - controlHeight;
-            widgets.gear.setPosition(left + cardWidth - padding - controlHeight, controlY);
-            widgets.gear.setWidth(controlHeight);
+            int statusWidth = Math.min(64, Math.max(48, cardWidth / 3));
+            int optionsWidth = Math.max(58, Math.min(
+                    96,
+                    cardWidth - padding * 2 - statusWidth - controlGap
+            ));
+            widgets.gear.setPosition(left + cardWidth - padding - optionsWidth, controlY);
+            widgets.gear.setWidth(optionsWidth);
             widgets.gear.setHeight(controlHeight);
             widgets.status.setPosition(left + padding, controlY);
-            widgets.status.setWidth(Math.min(64, Math.max(48, cardWidth / 3)));
+            widgets.status.setWidth(statusWidth);
             widgets.status.setHeight(controlHeight);
             widgets.status.visible = true;
             widgets.gear.visible = true;
