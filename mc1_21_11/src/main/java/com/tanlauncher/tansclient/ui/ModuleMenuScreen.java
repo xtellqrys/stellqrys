@@ -343,7 +343,6 @@ public final class ModuleMenuScreen extends Screen {
         int navigationHeight = this.height < 300 ? 14 : this.width < 700 ? 16 : layout.rowHeight();
         int navigationGap = this.height < 300 ? 1 : this.width < 700 ? 2 : 3;
         for (String label : java.util.List.of(
-                "Edit HUD",
                 "Mods",
                 "Profiles",
                 "Keybinds",
@@ -823,6 +822,13 @@ public final class ModuleMenuScreen extends Screen {
         }
         y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
         ThemeConfig current = TansClient.currentTheme();
+        int colorWidth = Math.max(1, (availableWidth - HtrMenuSpacing.SM * 2) / 3);
+        addThemeColorControl("Primary", current.primaryColor(), contentLeft, y, colorWidth);
+        addThemeColorControl("Accent", current.accentColor(),
+                contentLeft + colorWidth + HtrMenuSpacing.SM, y, colorWidth);
+        addThemeColorControl("Background", current.backgroundColor(),
+                contentLeft + (colorWidth + HtrMenuSpacing.SM) * 2, y, colorWidth);
+        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
         int cornerLeft = contentLeft + availableWidth - 124;
         addRenderableWidget(Button.builder(UiTheme.text("Corner radius: " + current.cornerRadius()), button -> {
                     ThemeConfig next = new ThemeConfig(
@@ -854,6 +860,44 @@ public final class ModuleMenuScreen extends Screen {
                 .build());
     }
 
+    private void addThemeColorControl(String label, int color, int x, int y, int width) {
+        EditBox field = new EditBox(this.font, x, y, width,
+                UiButtonRenderer.BUTTON_HEIGHT, UiTheme.text(label));
+        field.setMaxLength(7);
+        field.setValue(String.format(Locale.ROOT, "#%06X", color & 0x00FFFFFF));
+        field.setHint(UiTheme.text(label));
+        field.setResponder(value -> {
+            String hex = value.trim();
+            if (hex.startsWith("#")) {
+                hex = hex.substring(1);
+            }
+            if (!hex.matches("[0-9A-Fa-f]{6}")) {
+                return;
+            }
+            ThemeConfig current = TansClient.currentTheme();
+            int rgb = (int) Long.parseLong(hex, 16);
+            ThemeConfig next = switch (label) {
+                case "Primary" -> current.withCustomColors(
+                        0xFF000000 | rgb, current.accentColor(), current.backgroundColor(),
+                        current.cornerRadius());
+                case "Accent" -> current.withCustomColors(
+                        current.primaryColor(), 0xFF000000 | rgb, current.backgroundColor(),
+                        current.cornerRadius());
+                default -> current.withCustomColors(
+                        current.primaryColor(), current.accentColor(), 0xFF000000 | rgb,
+                        current.cornerRadius());
+            };
+            TansClient.previewThemeOverride(next);
+            try {
+                TansClient.saveThemeOverride(next);
+                statusMessage = label + " theme color applied.";
+            } catch (java.io.IOException error) {
+                statusMessage = "Could not save " + label.toLowerCase(Locale.ROOT) + " color.";
+            }
+        });
+        addRenderableWidget(field);
+    }
+
     private void initScrollableTabContent() {
         tabWidgets.clear();
         int contentBottom = Math.max(TAB_CONTENT_TOP + 1, this.height - TAB_CONTENT_BOTTOM);
@@ -868,7 +912,7 @@ public final class ModuleMenuScreen extends Screen {
         tabContentHeight = switch (selectedTab) {
             case SETTINGS -> tabWidgets.stream().mapToInt(position ->
                     position.baseY() + position.widget().getHeight()).max().orElse(TAB_CONTENT_TOP);
-            case THEME -> TAB_CONTENT_TOP + 180;
+            case THEME -> TAB_CONTENT_TOP + 260;
             case PROFILES -> profilesListY + TansClient.hudProfiles().profileNames().size() * 38;
             case CHANGELOG -> TAB_CONTENT_TOP + 260;
             case CREDITS -> TAB_CONTENT_TOP + 520;
@@ -1488,11 +1532,8 @@ public final class ModuleMenuScreen extends Screen {
             widgets.favorite.setWidth(18);
             widgets.favorite.setHeight(18);
             int controlY = cardTop + cardHeight - padding - controlHeight;
-            int statusWidth = Math.min(64, Math.max(48, cardWidth / 3));
-            int optionsWidth = Math.max(58, Math.min(
-                    96,
-                    cardWidth - padding * 2 - statusWidth - controlGap
-            ));
+            int statusWidth = Math.max(96, Math.min(132, cardWidth * 9 / 20));
+            int optionsWidth = Math.max(96, cardWidth - padding * 2 - statusWidth - controlGap);
             widgets.gear.setPosition(left + cardWidth - padding - optionsWidth, controlY);
             widgets.gear.setWidth(optionsWidth);
             widgets.gear.setHeight(controlHeight);
