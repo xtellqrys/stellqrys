@@ -125,17 +125,27 @@ fn event_emitter(app: &tauri::AppHandle) -> Arc<dyn htr_core::events::EventEmitt
     Arc::new(TauriEventEmitter { app: app.clone() })
 }
 
-fn append_launch_log(launch_id: &str, stage: &str, outcome: &str) {
-    let Some(appdata) = std::env::var_os("APPDATA") else {
+fn append_launch_log(app: &tauri::AppHandle, launch_id: &str, stage: &str, outcome: &str) {
+    let appdata = std::env::var_os("APPDATA")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            app.path()
+                .app_data_dir()
+                .ok()
+                .and_then(|path| path.parent().map(|parent| parent.join("HTR Launcher")))
+        });
+    let Some(appdata) = appdata else {
         eprintln!(
             "launch={} stage={} outcome={} (launcher log unavailable)",
             launch_id, stage, outcome
         );
         return;
     };
-    let log_dir = std::path::PathBuf::from(appdata)
-        .join("HTR Launcher")
-        .join("logs");
+    let log_dir = if appdata.ends_with("HTR Launcher") {
+        appdata.join("logs")
+    } else {
+        appdata.join("HTR Launcher").join("logs")
+    };
     if create_dir_all(&log_dir).is_err() {
         eprintln!("launch={} stage={} outcome={}", launch_id, stage, outcome);
         return;
@@ -170,11 +180,12 @@ fn append_launch_log(launch_id: &str, stage: &str, outcome: &str) {
 
 #[tauri::command]
 fn write_launcher_launch_log(
+    app: tauri::AppHandle,
     launch_id: String,
     stage: String,
     outcome: String,
 ) -> Result<(), String> {
-    append_launch_log(&launch_id, &stage, &outcome);
+    append_launch_log(&app, &launch_id, &stage, &outcome);
     Ok(())
 }
 
@@ -197,7 +208,7 @@ fn emit_launch_progress(
     }
     let progress = progress.max(previous);
     max_progress.store(progress, Ordering::SeqCst);
-    append_launch_log(launch_id, stage, &format!("progress={}%", progress));
+    append_launch_log(app, launch_id, stage, &format!("progress={}%", progress));
     if let Err(error) = app.emit(
         "htr-launch-progress",
         LaunchProgress {
@@ -405,13 +416,14 @@ async fn launch_game(
 ) -> Result<game::LaunchResult, String> {
     let Some(_launch_guard) = LaunchGuard::new(launch_id.clone(), &state) else {
         append_launch_log(
+            &app,
             &launch_id,
             "Launch guard",
             "ignored: another launch is already running",
         );
         return Err("A launch is already running. Wait for it to finish or cancel it.".into());
     };
-    append_launch_log(&launch_id, "Launch start", "started");
+    append_launch_log(&app, &launch_id, "Launch start", "started");
     state.launch_cancelled.store(false, Ordering::SeqCst);
     state.launch_progress.store(0, Ordering::SeqCst);
     if let Ok(mut current) = state.launch_id.lock() {
@@ -424,12 +436,15 @@ async fn launch_game(
         )
         .map_err(|error| {
             append_launch_log(
+                &app,
                 &launch_id,
                 "Bundled mod duplicate check",
                 &format!("failed: {error}"),
             );
             error
         })?;
+        #[cfg(not(debug_assertions))]
+        append_launch_log(&app, &launch_id, "Access check", "approved");
         if !quarantined.is_empty() {
             emit_launch_progress(
                 &app,
@@ -443,17 +458,31 @@ async fn launch_game(
     #[cfg(debug_assertions)]
     if !dev_access_skip_enabled() {
         access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-            append_launch_log(&launch_id, "Access check", &format!("failed: {error}"));
+            append_launch_log(
+                &app,
+                &launch_id,
+                "Access check",
+                &format!("failed: {error}"),
+            );
             error
         })?;
-        append_launch_log(&launch_id, "Access check", "approved");
-        append_launch_log(&launch_id, "Access check", "approved");
+        append_launch_log(&app, &launch_id, "Access check", "approved");
     } else {
-        append_launch_log(&launch_id, "Access check", "development bypass active");
+        append_launch_log(
+            &app,
+            &launch_id,
+            "Access check",
+            "development bypass active",
+        );
     }
     #[cfg(not(debug_assertions))]
     access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-        append_launch_log(&launch_id, "Access check", &format!("failed: {error}"));
+        append_launch_log(
+            &app,
+            &launch_id,
+            "Access check",
+            &format!("failed: {error}"),
+        );
         error
     })?;
     let app_data_dir = app
@@ -594,13 +623,19 @@ async fn launch_game(
     let result = match launch_result {
         Ok(result) => result,
         Err(error) => {
-            append_launch_log(&launch_id, "Minecraft spawn", &format!("failed: {error}"));
+            append_launch_log(
+                &app,
+                &launch_id,
+                "Minecraft spawn",
+                &format!("failed: {error}"),
+            );
             presence.set_idle();
             return Err(error);
         }
     };
     if result.success {
         append_launch_log(
+            &app,
             &launch_id,
             "Minecraft spawn",
             &format!(
@@ -614,6 +649,7 @@ async fn launch_game(
         state.presence.set_game(&presence_version);
     } else {
         append_launch_log(
+            &app,
             &launch_id,
             "Minecraft spawn",
             &format!(
