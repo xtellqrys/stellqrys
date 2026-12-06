@@ -186,6 +186,20 @@ public final class ModuleMenuScreen extends Screen {
                 "Mod Menu (MIT) - TerraformersMC", 294);
         drawTabParagraph(graphics,
                 "License notices and project links are in THIRD_PARTY_LICENSES.md.", 300);
+        int bundledY = 326;
+        drawTabHeading(graphics, "BUNDLED PERFORMANCE MODS", bundledY);
+        bundledY += 22;
+        for (BundledPerformanceMods.Entry entry : BundledPerformanceMods.list()) {
+            drawTabParagraph(graphics,
+                    entry.name() + " " + entry.version() + " - " + entry.category()
+                            + " - " + (entry.loaded() ? "Loaded" : "Failed"),
+                    bundledY);
+            bundledY += 24;
+            if (!entry.loaded()) {
+                drawTabParagraph(graphics, entry.reason(), bundledY);
+                bundledY += 24;
+            }
+        }
     }
 
     private static String ownModVersion() {
@@ -874,7 +888,8 @@ public final class ModuleMenuScreen extends Screen {
                     position.baseY() + position.widget().getHeight()).max().orElse(TAB_CONTENT_TOP);
             case THEME -> TAB_CONTENT_TOP + 180;
             case PROFILES -> profilesListY + TansClient.hudProfiles().profileNames().size() * 38;
-            case CHANGELOG, CREDITS -> TAB_CONTENT_TOP + 260;
+            case CHANGELOG -> TAB_CONTENT_TOP + 260;
+            case CREDITS -> TAB_CONTENT_TOP + 520;
             case MODS -> contentBottom;
         };
         for (WidgetPosition position : tabWidgets) {
@@ -1071,12 +1086,6 @@ public final class ModuleMenuScreen extends Screen {
         int cardWidth = Math.max(1, (contentWidth - CARD_GAP * (columns - 1)) / columns);
         int top = moduleCardsTop();
         int viewportHeight = cardViewportHeight();
-        if (top >= 54) {
-            UiText.drawTrackedCentered(graphics, this.font,
-                    "BUNDLED PERFORMANCE: FerriteCore | Lithium | ImmediatelyFast | Cloth Config | BadOptimizations",
-                    contentLeft + contentWidth / 2, top - 16,
-                    UiTheme.TEXT_SECONDARY, 0);
-        }
         animateCardScroll();
         updateCardWidgets(columns, viewportHeight);
         int stride = cardHeight + CARD_GAP;
@@ -1118,11 +1127,11 @@ public final class ModuleMenuScreen extends Screen {
             String description = cardDescriptionLines.getOrDefault(module, List.of()).isEmpty()
                     ? "Configure " + cardTitles.getOrDefault(module, module.name()) + "."
                     : String.join(" ", cardDescriptionLines.get(module));
-            graphics.drawCenteredString(this.font, UiTheme.text(trimToWidth(description, cardWidth - cardPadding * 2)),
-                    left + cardWidth / 2, titleY + this.font.lineHeight + 4, UiTheme.TEXT_SECONDARY);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
                     left + cardWidth / 2, titleY, UiTheme.TEXT);
+            graphics.drawCenteredString(this.font, UiTheme.text(trimToWidth(description, cardWidth - cardPadding * 2)),
+                    left + cardWidth / 2, titleY + this.font.lineHeight + 4, UiTheme.TEXT_SECONDARY);
             if (module.isNew()) {
                 UiShape.rounded(graphics, left + cardWidth - cardPadding - 36, cardTop + cardPadding,
                         left + cardWidth - cardPadding, cardTop + cardPadding + 14,
@@ -1208,7 +1217,7 @@ public final class ModuleMenuScreen extends Screen {
     private int moduleCardsTop() {
         int base = Math.max(Minecraft.getInstance().player != null ? 112 : CONTENT_TOP,
                 moduleControlsBottom);
-        return base + 16;
+        return base;
     }
 
     private double maximumCardScrollOffset(int columns, int viewportHeight) {
@@ -1258,22 +1267,6 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "Enabled by default; blocks optional features that may conflict with server rules.",
                 settingsServerDescriptionY);
-        int bundledY = settingsToolsBottomY - tabContentScroll + HtrMenuSpacing.MD;
-        drawTabHeading(graphics, "BUNDLED PERFORMANCE MODS", bundledY);
-        for (BundledPerformanceMods.Entry entry : BundledPerformanceMods.list()) {
-            bundledY += 18;
-            graphics.drawString(this.font,
-                    UiTheme.text(entry.name() + " " + entry.version() + " - " + entry.category()),
-                    contentLeft, bundledY, UiTheme.TEXT_SECONDARY);
-            graphics.drawString(this.font,
-                    UiTheme.text(entry.loaded() ? "Loaded" : "Failed"),
-                    this.width - 80, bundledY,
-                    entry.loaded() ? UiTheme.ACCENT : UiTheme.DANGER);
-            if (!entry.loaded()) {
-                graphics.drawString(this.font, UiTheme.text(entry.reason()),
-                        contentLeft, bundledY + 12, UiTheme.DANGER);
-            }
-        }
     }
 
 

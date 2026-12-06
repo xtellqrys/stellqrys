@@ -797,23 +797,16 @@ public final class ModuleOptionsScreen extends Screen {
                     MenuScale.withAlpha(UiTheme.SIDEBAR, opacity), 6);
             graphics.fill(sidebarRight - 1, 70, sidebarRight, panelBottom, UiTheme.BORDER);
         }
-        IconTexture.drawModule(graphics, module.id(), panelLeft + 28, 98, 18);
-        UiText.drawTracked(graphics, this.font,
-                UiText.clamp(this.font, module.name().toUpperCase(Locale.ROOT),
-                        Math.max(1, panelWidth - 170)),
-                panelLeft + 52, 82, UiTheme.TEXT, 1);
-        graphics.drawString(this.font, UiTheme.text(module.category().name()),
-                panelLeft + 52, 102, UiTheme.TEXT_MUTED, false);
-
         UiShape.rounded(graphics, panelLeft, 74, panelLeft + panelWidth, this.height - 46,
                 MenuScale.withAlpha(UiTheme.CARD, opacity + 0.15), 6);
         graphics.fill(panelLeft, 74, panelLeft + panelWidth, 76, TansClient.preferences().themeColor().value());
+        IconTexture.drawModule(graphics, module.id(), panelLeft + 20, 96, 16);
         UiText.drawTracked(graphics, this.font,
                 UiText.clamp(this.font, module.name().toUpperCase(Locale.ROOT), Math.max(1, panelWidth - 180)),
-                panelLeft + 34, 82, UiTheme.TEXT, 1);
+                panelLeft + 52, 82, UiTheme.TEXT, 1);
         for (int line = 0; line < moduleDescriptionLines.size(); line++) {
             graphics.drawString(this.font, UiTheme.text(moduleDescriptionLines.get(line)),
-                    panelLeft + 34, 96 + line * (this.font.lineHeight + 2),
+                    panelLeft + 52, 96 + line * (this.font.lineHeight + 2),
                     UiTheme.TEXT_SECONDARY, false);
         }
 
