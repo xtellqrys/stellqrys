@@ -40,8 +40,6 @@ import java.util.function.BooleanSupplier;
 
 public final class ModuleMenuScreen extends Screen {
     private static final int CARD_GAP = HtrMenuSpacing.MD;
-    private static final int MAX_CARD_HEIGHT = UiMetrics.CARD_MAX_HEIGHT;
-    private static final int MAX_VISIBLE_CARD_ROWS = 4;
     private static final int CONTENT_TOP = 80;
     private static final int CONTENT_BOTTOM = 12;
     private static final int TAB_CONTENT_TOP = 46;
@@ -252,7 +250,7 @@ public final class ModuleMenuScreen extends Screen {
 
     private void initSidebarControls() {
         int controlHeight = Math.min(UiTheme.CONTROL_HEIGHT,
-                Math.max(18, (this.height - 220) / 4));
+                Math.max(16, (this.height - 220) / 4));
         int sidebarContentLeft = 8;
         int sidebarContentWidth = Math.max(1, sidebarWidth - 16);
         int controlGap = HtrMenuSpacing.SM;
@@ -323,8 +321,8 @@ public final class ModuleMenuScreen extends Screen {
 
         ClientMenuPhase3.SidebarLayout layout = ClientMenuPhase3.sidebarLayout(this.width, this.height);
         int navigationY = Math.max(72, layout.top());
-        int navigationHeight = this.height < 300 ? 16 : layout.rowHeight();
-        int navigationGap = this.height < 300 ? 2 : 3;
+        int navigationHeight = this.height < 300 ? 14 : this.width < 700 ? 16 : layout.rowHeight();
+        int navigationGap = this.height < 300 ? 1 : this.width < 700 ? 2 : 3;
         for (String label : java.util.List.of(
                 "Edit HUD",
                 "Mods",
@@ -1176,9 +1174,9 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
-            int nameBarTop = cardTop + cardHeight - 22;
+            int nameBarTop = cardTop + cardHeight - 48;
             UiShape.rounded(graphics, left + 6, nameBarTop,
-                    left + cardWidth - 6, cardTop + cardHeight - 6,
+                    left + cardWidth - 6, cardTop + cardHeight - 28,
                     UiTheme.withAlpha(UiTheme.ACCENT, 61), UiTheme.RADIUS_SMALL);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
@@ -1195,8 +1193,12 @@ public final class ModuleMenuScreen extends Screen {
             List<String> descriptionLines = cardDescriptionLines.getOrDefault(module, List.of());
             int descriptionLineHeight = Math.max(11, this.font.lineHeight + 2);
             for (int line = 0; line < descriptionLines.size(); line++) {
+                int lineY = descriptionY + line * descriptionLineHeight;
+                if (lineY + descriptionLineHeight > nameBarTop - 4) {
+                    break;
+                }
                 graphics.drawCenteredString(this.font, UiTheme.text(descriptionLines.get(line)),
-                        left + cardWidth / 2, descriptionY + line * descriptionLineHeight,
+                        left + cardWidth / 2, lineY,
                         UiTheme.TEXT_SECONDARY);
             }
         }
@@ -1246,8 +1248,13 @@ public final class ModuleMenuScreen extends Screen {
 
     private int calculateCardHeight() {
         int viewportHeight = Math.max(1, this.height - moduleCardsTop() - CONTENT_BOTTOM);
-        int heightForTwoRows = (viewportHeight - CARD_GAP) / 2;
-        return Math.max(UiMetrics.CARD_MIN_HEIGHT, Math.min(MAX_CARD_HEIGHT, heightForTwoRows));
+        int widthColumns = columnsForContent(moduleGridWidth());
+        int compact = this.width < 700 || widthColumns == 1 ? 12 : 0;
+        int targetRows = this.height < 480 ? 2 : 3;
+        int heightForRows = (viewportHeight - CARD_GAP * (targetRows - 1)) / targetRows;
+        int minHeight = Math.max(UiMetrics.CARD_MIN_HEIGHT - compact, 74);
+        int maxHeight = this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT;
+        return Math.max(minHeight, Math.min(maxHeight, heightForRows));
     }
 
     private int moduleGridWidth() {
@@ -1259,21 +1266,21 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int cardTextGap() {
-        return HtrMenuSpacing.XS;
+        return this.width < 700 ? 3 : HtrMenuSpacing.XS;
     }
 
     private int cardIconSize() {
-        return 16;
+        return this.width < 700 ? 14 : 16;
     }
 
     private int cardButtonHeight() {
-        return cardHeight >= 88 ? 16 : 12;
+        return cardHeight >= 88 ? 16 : 14;
     }
 
     private int cardViewportHeight() {
         int screenViewport = Math.max(1, this.height - moduleCardsTop() - CONTENT_BOTTOM);
-        int visibleRowsHeight = cardHeight * MAX_VISIBLE_CARD_ROWS
-                + CARD_GAP * (MAX_VISIBLE_CARD_ROWS - 1);
+        int targetRows = this.height < 480 ? 2 : 3;
+        int visibleRowsHeight = cardHeight * targetRows + CARD_GAP * (targetRows - 1);
         return Math.min(screenViewport, visibleRowsHeight);
     }
 
