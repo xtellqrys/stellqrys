@@ -169,26 +169,8 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private void renderCredits(GuiGraphics graphics) {
-        drawTabHeading(graphics, "CREDITS", 54);
-        drawTabParagraph(graphics, "HTR Client Mod", 76);
-        drawTabParagraph(graphics,
-                "Client-side Minecraft features for HTR Launcher.", 102);
-        drawTabParagraph(graphics,
-                "Package: com.tanlauncher.tansclient  -  Version: " + ownModVersion(), 138);
-        drawTabParagraph(graphics, "UI: native HTR client screens and bundled assets.", 174);
-        drawTabParagraph(graphics,
-                "Bundled optimization mod credits:", 210);
-        drawTabParagraph(graphics,
-                "FerriteCore (MIT), Lithium (LGPL-3.0), ImmediatelyFast (LGPL-3.0-or-later), Cloth Config (LGPL-3.0)", 240);
-        drawTabParagraph(graphics,
-                "BadOptimizations (ISC), Language Reload (MIT), FastQuit (MIT), Fast IP Ping (LGPL-3.0), Krypton (LGPL-3.0)", 270);
-        drawTabParagraph(graphics,
-                "Mod Menu (MIT) - TerraformersMC", 294);
-        drawTabParagraph(graphics,
-                "License notices and project links are in THIRD_PARTY_LICENSES.md.", 300);
-        int bundledY = 326;
-        drawTabHeading(graphics, "BUNDLED PERFORMANCE MODS", bundledY);
-        bundledY += 22;
+        drawTabHeading(graphics, "BUNDLED MODS", 54);
+        int bundledY = 76;
         for (BundledPerformanceMods.Entry entry : BundledPerformanceMods.list()) {
             drawTabParagraph(graphics,
                     entry.name() + " " + entry.version() + " - " + entry.category()
@@ -368,7 +350,7 @@ public final class ModuleMenuScreen extends Screen {
                 "Settings",
                 "Themes",
                 "Changelog",
-                "Credits")) {
+                "Bundled Mods")) {
             String normalized = label.toLowerCase(Locale.ROOT);
             MenuChipButton navigation = new MenuChipButton(
                     sidebarContentLeft,
@@ -395,7 +377,7 @@ public final class ModuleMenuScreen extends Screen {
             case "settings" -> showTab(Tab.SETTINGS);
             case "themes" -> showTab(Tab.THEME);
             case "changelog" -> showTab(Tab.CHANGELOG);
-            case "credits" -> showTab(Tab.CREDITS);
+            case "bundled mods" -> showTab(Tab.CREDITS);
             default -> throw new IllegalArgumentException("Unknown sidebar destination: " + destination);
         }
     }
@@ -406,7 +388,7 @@ public final class ModuleMenuScreen extends Screen {
             case "profiles" -> selectedTab == Tab.PROFILES;
             case "settings" -> selectedTab == Tab.SETTINGS;
             case "changelog" -> selectedTab == Tab.CHANGELOG;
-            case "credits" -> selectedTab == Tab.CREDITS;
+            case "bundled mods" -> selectedTab == Tab.CREDITS;
             default -> false;
         };
     }
@@ -419,7 +401,7 @@ public final class ModuleMenuScreen extends Screen {
             case "keybinds" -> IconTexture.Icon.KEYBOARD;
             case "settings" -> IconTexture.Icon.GEAR;
             case "changelog" -> IconTexture.Icon.EDIT;
-            case "credits" -> IconTexture.Icon.SKINS;
+            case "bundled mods" -> IconTexture.Icon.MODULES;
             default -> null;
         };
     }
@@ -1124,14 +1106,19 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
-            String description = cardDescriptionLines.getOrDefault(module, List.of()).isEmpty()
-                    ? "Configure " + cardTitles.getOrDefault(module, module.name()) + "."
-                    : String.join(" ", cardDescriptionLines.get(module));
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
                     left + cardWidth / 2, titleY, UiTheme.TEXT);
-            graphics.drawCenteredString(this.font, UiTheme.text(trimToWidth(description, cardWidth - cardPadding * 2)),
-                    left + cardWidth / 2, titleY + this.font.lineHeight + 4, UiTheme.TEXT_SECONDARY);
+            List<String> descriptionLines = cardDescriptionLines.getOrDefault(module, List.of());
+            if (descriptionLines.isEmpty()) {
+                descriptionLines = List.of("Configure " + cardTitles.getOrDefault(module, module.name()) + ".");
+            }
+            int descriptionY = titleY + this.font.lineHeight + HtrMenuSpacing.XS;
+            for (int line = 0; line < descriptionLines.size(); line++) {
+                graphics.drawCenteredString(this.font, UiTheme.text(descriptionLines.get(line)),
+                        left + cardWidth / 2, descriptionY + line * (this.font.lineHeight + 1),
+                        UiTheme.TEXT_SECONDARY);
+            }
             if (module.isNew()) {
                 UiShape.rounded(graphics, left + cardWidth - cardPadding - 36, cardTop + cardPadding,
                         left + cardWidth - cardPadding, cardTop + cardPadding + 14,
@@ -1186,8 +1173,8 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int calculateCardHeight() {
-        int height = this.height < 480 ? 92 : UiMetrics.CARD_MIN_HEIGHT;
-        return Math.max(88, Math.min(this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT, height));
+        int height = this.height < 480 ? 104 : 112;
+        return Math.max(104, Math.min(this.width < 700 ? 104 : 112, height));
     }
 
     private int moduleGridWidth() {
@@ -1604,7 +1591,7 @@ public final class ModuleMenuScreen extends Screen {
                 case THEME -> "THEME";
                 case PROFILES -> "PRO";
                 case CHANGELOG -> "LOG";
-                case CREDITS -> "INFO";
+                case CREDITS -> "MODS";
             };
         }
         return switch (tab) {
@@ -1613,7 +1600,7 @@ public final class ModuleMenuScreen extends Screen {
             case THEME -> "THEMES";
             case PROFILES -> "PROF";
             case CHANGELOG -> "CHANGES";
-            case CREDITS -> "CREDITS";
+            case CREDITS -> "BUNDLED MODS";
         };
     }
 
@@ -1623,7 +1610,7 @@ public final class ModuleMenuScreen extends Screen {
         THEME("THEMES", IconTexture.Icon.THEME),
         PROFILES("PROFILES", IconTexture.Icon.ACCOUNT),
         CHANGELOG("CHANGELOG", IconTexture.Icon.EDIT),
-        CREDITS("CREDITS", IconTexture.Icon.SKINS);
+        CREDITS("BUNDLED MODS", IconTexture.Icon.MODULES);
 
         private final String title;
         private final IconTexture.Icon icon;
