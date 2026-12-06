@@ -6,6 +6,7 @@ import com.tanlauncher.tansclient.core.ModuleManager;
 import com.tanlauncher.tansclient.hud.HudEditorScreen;
 import com.tanlauncher.tansclient.TansClient;
 import com.tanlauncher.tansclient.config.ThemeRegistry;
+import com.tanlauncher.tansclient.config.ThemeConfig;
 import com.tanlauncher.tansclient.modules.visual.FullbrightModule;
 import com.tanlauncher.tansclient.modules.visual.CursorScrollModule;
 import com.tanlauncher.tansclient.setting.NumberSetting;
@@ -244,6 +245,8 @@ public final class ModuleMenuScreen extends Screen {
             initSettingsControls();
         } else if (selectedTab == Tab.PROFILES) {
             initProfileControls();
+        } else if (selectedTab == Tab.THEME) {
+            initThemeControls();
         }
         if (selectedTab != Tab.MODS) {
             initScrollableTabContent();
@@ -770,8 +773,46 @@ public final class ModuleMenuScreen extends Screen {
         int y = themeOverrideDescriptionY
                 + paragraphHeight("The theme is shared by HUD profiles and saved with this Minecraft instance.")
                 + HtrMenuSpacing.MD;
-        int buttonWidth = Math.max(1, Math.min(280, this.width - contentLeft - 20));
-        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.SM;
+        int availableWidth = Math.max(112, this.width - contentLeft - 20);
+        int presetWidth = Math.max(52, (availableWidth - HtrMenuSpacing.SM * 4) / 5);
+        for (ThemeRegistry.Palette preset : ThemeRegistry.presets()) {
+            ThemeConfig theme = new ThemeConfig(
+                    preset.primary(), preset.accent(), preset.background(), 12,
+                    preset.gradientStart(), preset.gradientMiddle(), preset.gradientEnd(), 135,
+                    "tansclient:inter", true, false, ThemeConfig.defaults().designTokens(),
+                    0xFF66D49B, 0xFFFF7A7A, preset.id());
+            addRenderableWidget(Button.builder(UiTheme.text(preset.label()), button -> {
+                        try {
+                            TansClient.saveThemeOverride(theme);
+                            statusMessage = preset.label() + " theme applied.";
+                        } catch (java.io.IOException error) {
+                            statusMessage = "Could not save theme: " + error.getMessage();
+                        }
+                    })
+                    .bounds(contentLeft + ThemeRegistry.presets().indexOf(preset) * (presetWidth + HtrMenuSpacing.SM),
+                            y, presetWidth, UiButtonRenderer.BUTTON_HEIGHT)
+                    .build());
+        }
+        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
+        ThemeConfig current = TansClient.currentTheme();
+        int cornerLeft = contentLeft + availableWidth - 124;
+        addRenderableWidget(Button.builder(UiTheme.text("Corner radius: " + current.cornerRadius()), button -> {
+                    ThemeConfig next = new ThemeConfig(
+                            current.primaryColor(), current.accentColor(), current.backgroundColor(),
+                            Math.min(20, current.cornerRadius() + 1),
+                            current.gradientStartColor(), current.gradientMiddleColor(), current.gradientEndColor(),
+                            current.gradientAngle(), current.fontFamily(), current.blurEnabled(),
+                            current.reduceMotion(), current.designTokens(), current.successColor(),
+                            current.dangerColor(), current.presetId());
+                    try {
+                        TansClient.saveThemeOverride(next);
+                    } catch (java.io.IOException error) {
+                        statusMessage = "Could not save corner radius: " + error.getMessage();
+                    }
+                })
+                .bounds(cornerLeft, y, 124, UiButtonRenderer.BUTTON_HEIGHT)
+                .build());
+        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
         addRenderableWidget(Button.builder(UiTheme.text("Use launcher theme"), button -> {
                     try {
                         TansClient.resetThemeOverride();
@@ -780,7 +821,7 @@ public final class ModuleMenuScreen extends Screen {
                         statusMessage = "Could not restore launcher theme: " + error.getMessage();
                     }
                 })
-                .bounds(contentLeft, y, buttonWidth,
+                .bounds(contentLeft, y, availableWidth,
                         UiButtonRenderer.BUTTON_HEIGHT)
                 .build());
     }
