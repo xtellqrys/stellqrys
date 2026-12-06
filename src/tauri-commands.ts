@@ -142,10 +142,6 @@ export async function cancelGameLaunch(): Promise<void> {
   return invokeNative('cancel_launch');
 }
 
-export async function beginLaunch(launchId: string): Promise<void> {
-  return invokeNative('begin_launch', { launchId });
-}
-
 export async function finishLaunch(launchId: string): Promise<void> {
   return invokeNative('finish_launch', { launchId });
 }

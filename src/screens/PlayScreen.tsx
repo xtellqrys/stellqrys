@@ -29,7 +29,6 @@ import {
   authenticateOffline,
   authenticateMicrosoft,
   cancelGameLaunch,
-  beginLaunch,
   finishLaunch,
   getLatestCrashReport,
   getSystemInfo,
@@ -363,11 +362,6 @@ export function PlayScreen() {
 
     try {
       setMonotonicLaunchProgress('Checking access', 5);
-      await waitForLaunchOperation(
-        beginLaunch(launchId),
-        30_000,
-        'Access check timed out. Retrying cached access may take another moment.',
-      );
       throwIfLaunchCancelled();
       // [FIXED] Refresh expired or non-persisted Microsoft tokens before starting Java.
       let accountForLaunch = activeAccount;

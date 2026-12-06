@@ -307,12 +307,30 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
+    if state
+        .launch_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("A launch is already in progress for this profile.".into());
+    }
+    state.launch_cancelled.store(false, Ordering::SeqCst);
+    state.launch_progress.store(0, Ordering::SeqCst);
+    if let Ok(mut current) = state.launch_id.lock() {
+        *current = Some(launch_id.clone());
+    }
     #[cfg(debug_assertions)]
     if !dev_access_skip_enabled() {
-        access::require_launch_access(&access_data_dir(&app)?)?;
+        access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
+            state.launch_in_flight.store(false, Ordering::SeqCst);
+            error
+        })?;
     }
     #[cfg(not(debug_assertions))]
-    access::require_launch_access(&access_data_dir(&app)?)?;
+    access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
+        state.launch_in_flight.store(false, Ordering::SeqCst);
+        error
+    })?;
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -594,41 +612,6 @@ fn cancel_download(id: String, app: tauri::AppHandle) -> Result<(), String> {
 fn retry_download(id: String, app: tauri::AppHandle) -> Result<(), String> {
     require_access(&app)?;
     download_manager::retry_download(&id)
-}
-
-#[tauri::command]
-async fn begin_launch(
-    launch_id: String,
-    app: tauri::AppHandle,
-    state: tauri::State<'_, LauncherState>,
-) -> Result<(), String> {
-    if state
-        .launch_in_flight
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return Err("A launch is already in progress for this profile.".into());
-    }
-    state.launch_cancelled.store(false, Ordering::SeqCst);
-    state.launch_progress.store(0, Ordering::SeqCst);
-    if let Ok(mut current) = state.launch_id.lock() {
-        *current = Some(launch_id.clone());
-    }
-    emit_launch_progress(
-        &app,
-        &state.launch_progress,
-        &launch_id,
-        "Checking access",
-        5,
-    );
-    emit_launch_progress(
-        &app,
-        &state.launch_progress,
-        &launch_id,
-        "Preparing Java 21",
-        8,
-    );
-    Ok(())
 }
 
 #[tauri::command]
@@ -1130,7 +1113,6 @@ pub fn run() {
             get_machine_id,
             request_access,
             check_access,
-            begin_launch,
             finish_launch,
             fetch_version_manifest,
             check_launcher_update,
