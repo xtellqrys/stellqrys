@@ -76,6 +76,7 @@ public final class ModuleMenuScreen extends Screen {
     private HtrIconButton headerBackButton;
     private HtrIconButton headerForwardButton;
     private HtrIconButton headerCloseButton;
+    private Button headerMenuSizeButton;
     private Button serverCompatibleModeButton;
     private Button sidebarEditHud;
     private Button sidebarExport;
@@ -92,6 +93,7 @@ public final class ModuleMenuScreen extends Screen {
     private int tabContentHeight;
     private int settingsIntroY;
     private int settingsScaleLabelY;
+    private int settingsMenuSummaryY;
     private int settingsOpacitySummaryY;
     private int settingsServerDescriptionY;
     private int profilesListY;
@@ -216,7 +218,7 @@ public final class ModuleMenuScreen extends Screen {
                 UiTheme.text("Forward"), IconTexture.Icon.CHEVRON_RIGHT, button -> {});
         headerForwardButton.active = false;
         int searchWidth = Math.max(120, Math.min(280, this.width / 4));
-        int searchX = this.width - searchWidth - closeWidth - HtrMenuSpacing.SM - 8;
+        int searchX = this.width - searchWidth - closeWidth - HtrMenuSpacing.SM - 72;
         headerSearchBox = new EditBox(this.font, searchX, 7,
                 searchWidth, UiTheme.SMALL_CONTROL_HEIGHT, UiTheme.text("Search"));
         headerSearchBox.setHint(UiTheme.text("Search"));
@@ -230,6 +232,20 @@ public final class ModuleMenuScreen extends Screen {
         headerCloseButton = new HtrIconButton(
                 this.width - closeWidth - HtrMenuSpacing.SM, 9, closeWidth,
                 UiTheme.text("Close"), IconTexture.Icon.CLOSE, button -> onClose());
+        headerMenuSizeButton = Button.builder(
+                        UiTheme.text("SIZE " + Math.round(TansClient.preferences().menuScale().value() * 100) + "%"),
+                        button -> {
+                            var setting = TansClient.preferences().menuScale();
+                            double next = setting.value() >= 1.0 ? 0.75 : 1.0;
+                            setting.setValue(next);
+                            save.run();
+                            Minecraft.getInstance().setScreen(
+                                    new ModuleMenuScreen(parent, modules, save, selectedTab));
+                        })
+                .bounds(this.width - closeWidth - HtrMenuSpacing.SM - 64, 9, 64,
+                        UiTheme.SMALL_CONTROL_HEIGHT)
+                .tooltip(Tooltip.create(UiTheme.text("Toggle menu size")))
+                .build();
         headerBackButton.setTooltip(Tooltip.create(UiTheme.text("Back")));
         headerForwardButton.setTooltip(Tooltip.create(UiTheme.text("Forward")));
         headerCloseButton.setTooltip(Tooltip.create(UiTheme.text("Close")));
@@ -237,6 +253,7 @@ public final class ModuleMenuScreen extends Screen {
         addRenderableWidget(headerForwardButton);
         addRenderableWidget(headerSearchBox);
         addRenderableWidget(headerCloseButton);
+        addRenderableWidget(headerMenuSizeButton);
 
         initSidebarControls();
         if (selectedTab == Tab.MODS) {
@@ -583,7 +600,20 @@ public final class ModuleMenuScreen extends Screen {
         increaseHudScale.setTooltip(Tooltip.create(UiTheme.text("Increase HUD scale")));
         addRenderableWidget(increaseHudScale);
         y += buttonHeight + HtrMenuSpacing.XS;
-        TansClient.preferences().menuScale().setValue(1.0);
+        settingsMenuSummaryY = y + Math.max(0, (buttonHeight - this.font.lineHeight) / 2);
+        HtrIconButton decreaseMenuSize = new HtrIconButton(settingControlLeft, y, buttonHeight,
+                UiTheme.text("Decrease menu size"), IconTexture.Icon.MINUS,
+                button -> adjustMenuSetting(TansClient.preferences().menuScale(), -1));
+        positionCompactSettingButton(decreaseMenuSize, settingControlLeft, y);
+        addRenderableWidget(decreaseMenuSize);
+        addRenderableWidget(new NumericSettingBox(settingControlLeft + 28, y, 68, buttonHeight,
+                TansClient.preferences().menuScale(), false));
+        HtrIconButton increaseMenuSize = new HtrIconButton(settingControlLeft + 100, y, buttonHeight,
+                UiTheme.text("Increase menu size"), IconTexture.Icon.PLUS,
+                button -> adjustMenuSetting(TansClient.preferences().menuScale(), 1));
+        positionCompactSettingButton(increaseMenuSize, settingControlLeft + 100, y);
+        addRenderableWidget(increaseMenuSize);
+        y += buttonHeight + HtrMenuSpacing.XS;
         settingsOpacitySummaryY = y + Math.max(0, (buttonHeight - this.font.lineHeight) / 2);
         HtrIconButton decreaseMenuOpacity = new HtrIconButton(settingControlLeft, y, buttonHeight,
                 UiTheme.text("Decrease menu opacity"), IconTexture.Icon.MINUS,
@@ -1216,6 +1246,8 @@ public final class ModuleMenuScreen extends Screen {
                 "The menu key can also be changed from Minecraft's Controls screen.", settingsIntroY);
         graphics.drawString(this.font, UiTheme.text("HUD scale"),
                 contentLeft, settingsScaleLabelY - tabContentScroll, UiTheme.TEXT_SECONDARY);
+        graphics.drawString(this.font, UiTheme.text("Menu size"),
+                contentLeft, settingsMenuSummaryY - tabContentScroll, UiTheme.TEXT_SECONDARY);
         graphics.drawString(this.font, UiTheme.text("Menu opacity"),
                 contentLeft, settingsOpacitySummaryY - tabContentScroll, UiTheme.TEXT_SECONDARY);
         drawTabParagraph(graphics,
