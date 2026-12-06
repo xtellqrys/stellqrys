@@ -177,14 +177,7 @@ export const useAppStore = create<AppState>()(
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<AppState>;
         const settings = state.settings;
-        const persistedTab = state.activeTab as string | undefined;
-        const activeTab = persistedTab === 'mods' || persistedTab === 'textures'
-          ? 'profiles'
-          : state.activeTab && [
-            'play', 'profiles', 'accounts', 'find-mods', 'stats', 'skins', 'news', 'settings', 'about',
-          ].includes(state.activeTab)
-            ? state.activeTab
-            : 'play';
+        const activeTab: TabId = 'play';
         return {
           ...state,
           activeTab,

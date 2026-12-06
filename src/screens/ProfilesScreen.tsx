@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProfileStore } from '../stores/appStore';
-import { Plus, Save, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Plus, Save, Trash2, X } from 'lucide-react';
 import { useAccountStore } from '../stores/appStore';
 import { useAppStore } from '../stores/appStore';
 import { AccountsScreen } from './AccountsScreen';
@@ -67,6 +67,9 @@ export function ProfilesScreen() {
 
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [pendingProfileDelete, setPendingProfileDelete] = useState<GameProfile | null>(null);
+  const [profileDeletedNotice, setProfileDeletedNotice] = useState<string | null>(null);
+  const [pendingDuplicateRemoval, setPendingDuplicateRemoval] = useState<string[] | null>(null);
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
   const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
@@ -351,14 +354,7 @@ export function ProfilesScreen() {
               <button
                 type="button"
                 className="btn-danger"
-                onClick={async () => {
-                  if (!window.confirm(`Delete profile "${detailProfile.name}"?`)) return;
-                  deleteProfile(detailProfile.id);
-                  await showMessage({
-                    title: 'Profile Deleted',
-                    message: `Deleted "${detailProfile.name}".`,
-                  });
-                }}
+                onClick={() => setPendingProfileDelete(detailProfile)}
               >
                 Delete
               </button>
@@ -448,21 +444,7 @@ export function ProfilesScreen() {
                   <button
                     type="button"
                     className="btn-secondary mt-3"
-                    onClick={async () => {
-                      if (!window.confirm(`Remove only the tracked duplicate Performance Pack files?\n\n${bundledDuplicates.join('\n')}`)) return;
-                      try {
-                        const directory = await resolveProfileGameDirectory(detailProfile);
-                        const removed = await removeBundledDuplicateFiles(directory);
-                        setBundledDuplicates([]);
-                        await showMessage({
-                          title: 'Duplicate Copies Removed',
-                          message: removed.length > 0 ? `Removed ${removed.length} tracked duplicate file(s).` : 'No tracked duplicate files remained.',
-                          kind: 'info',
-                        });
-                      } catch (error) {
-                        await showMessage({ title: 'Could Not Remove Duplicates', message: error instanceof Error ? error.message : String(error), kind: 'error' });
-                      }
-                    }}
+                    onClick={() => setPendingDuplicateRemoval(bundledDuplicates)}
                   >
                     Remove tracked duplicates
                   </button>
@@ -475,6 +457,145 @@ export function ProfilesScreen() {
             </div>
           )}
         </section>
+      )}
+
+      {pendingProfileDelete && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingProfileDelete(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-profile-title"
+            aria-describedby="delete-profile-description"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger/15 text-danger">
+                <Trash2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="delete-profile-title" className="text-title font-semibold">Delete profile</h2>
+                <p id="delete-profile-description" className="mt-1 break-words text-small text-text-muted">
+                  Delete <strong className="text-text">"{pendingProfileDelete.name}"</strong>? This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 p-4">
+              <button type="button" className="btn-secondary" onClick={() => setPendingProfileDelete(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  const name = pendingProfileDelete.name;
+                  deleteProfile(pendingProfileDelete.id);
+                  setPendingProfileDelete(null);
+                  setProfileDeletedNotice(`Deleted "${name}".`);
+                }}
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      {pendingDuplicateRemoval && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingDuplicateRemoval(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="remove-duplicates-title"
+            aria-describedby="remove-duplicates-description"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="remove-duplicates-title" className="text-title font-semibold">Remove duplicate mods</h2>
+                <p id="remove-duplicates-description" className="mt-2 text-small text-text-muted">
+                  Remove only these tracked standalone copies:
+                </p>
+                <ul className="mt-2 max-h-40 overflow-y-auto space-y-1 text-caption">
+                  {pendingDuplicateRemoval.map((file) => <li key={file} className="break-all">{file}</li>)}
+                </ul>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 p-4">
+              <button type="button" className="btn-secondary" onClick={() => setPendingDuplicateRemoval(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={async () => {
+                  try {
+                    const directory = await resolveProfileGameDirectory(detailProfile);
+                    const removed = await removeBundledDuplicateFiles(directory);
+                    setBundledDuplicates([]);
+                    setProfileDeletedNotice(
+                      removed.length > 0
+                        ? `Removed ${removed.length} tracked duplicate file(s).`
+                        : 'No tracked duplicate files remained.',
+                    );
+                  } catch (error) {
+                    setProfileDeletedNotice(error instanceof Error ? error.message : 'Could not remove duplicates.');
+                  } finally {
+                    setPendingDuplicateRemoval(null);
+                  }
+                }}
+              >
+                Remove copies
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      {profileDeletedNotice && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-overlay p-4"
+          role="presentation"
+        >
+          <section
+            role="status"
+            aria-modal="true"
+            aria-labelledby="profile-action-title"
+            className="card-elevated w-full max-w-md overflow-hidden animate-in"
+            onKeyDown={trapTabFocus}
+          >
+            <div className="flex items-start gap-3 border-b border-border p-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+                <CheckCircle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="profile-action-title" className="text-title font-semibold">Action complete</h2>
+                <p className="mt-1 break-words text-small text-text-muted">
+                  {profileDeletedNotice}
+                </p>
+              </div>
+            </div>
+            <footer className="flex justify-end p-4">
+              <button type="button" className="btn-primary" onClick={() => setProfileDeletedNotice(null)}>OK</button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
       )}
 
       {!showingAccounts && showCreateModal && createPortal(

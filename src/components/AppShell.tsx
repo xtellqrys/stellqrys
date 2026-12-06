@@ -55,6 +55,9 @@ export function AppShell() {
     addLog,
     setIsGameRunning,
   } = useAppStore();
+  useEffect(() => {
+    setActiveTab('play');
+  }, [setActiveTab]);
   const ScreenComponent = screens[activeTab];
   const startupReadiness = useSyncExternalStore(
     subscribeStartupReadiness,
