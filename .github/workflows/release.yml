@@ -81,5 +81,5 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            src-tauri/target/release/bundle/msi/*stellqrys_1.0*.msi
-            src-tauri/target/release/bundle/nsis/*stellqrys_1.0*.exe
+            src-tauri/target/release/bundle/msi/stellqrys_2.0*.msi
+            src-tauri/target/release/bundle/nsis/stellqrys_2.0*.exe
