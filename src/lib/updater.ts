@@ -11,7 +11,7 @@ export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const DEV_PREVIEW_VERSION: LauncherUpdate = {
   version: '99.0.0',
   notes: 'Preview the themed launcher update banner without publishing a release.',
-  url: 'https://github.com/xtellqrys/HTR-Launcher/releases/latest',
+  url: 'https://github.com/xtellqrys/stellqrys/releases/latest',
 };
 
 export async function checkForLauncherUpdate(): Promise<LauncherUpdate | null> {

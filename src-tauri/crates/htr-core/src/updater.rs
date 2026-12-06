@@ -2,7 +2,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const UPDATE_FEED_URL: &str = "https://api.github.com/repos/xtellqrys/HTR-Launcher/releases/latest";
+const UPDATE_FEED_URL: &str = "https://api.github.com/repos/xtellqrys/stellqrys/releases/latest";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Debug, Serialize)]
