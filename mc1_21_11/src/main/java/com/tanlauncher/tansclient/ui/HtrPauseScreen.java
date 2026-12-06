@@ -1,5 +1,6 @@
 package com.tanlauncher.tansclient.ui;
 
+import com.tanlauncher.tansclient.TansClient;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -51,8 +52,9 @@ public final class HtrPauseScreen extends Screen {
         addRenderableWidget(Button.builder(UiTheme.text("Options"), button ->
                         client.setScreen(new OptionsScreen(this, client.options)))
                 .bounds(left, menuTop + (buttonHeight + menuGap) * 3, halfWidth, buttonHeight).build());
-        addRenderableWidget(Button.builder(UiTheme.text("HTR Options"), button ->
-                        client.setScreen(new HtrOptionsScreen(this)))
+        addRenderableWidget(Button.builder(UiTheme.text("HTR Client"), button ->
+                client.setScreen(new ModuleMenuScreen(
+                        this, TansClient.modules(), TansClient::saveModuleConfig, "htr")))
                 .bounds(left + halfWidth + menuGap, menuTop + (buttonHeight + menuGap) * 3,
                         halfWidth, buttonHeight).build());
         Button lanButton = Button.builder(UiTheme.text("Open to LAN"), button ->

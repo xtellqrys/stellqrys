@@ -5,6 +5,20 @@
   "name": "HTR Client Mod",
   "description": "Client-side Minecraft features for HTR Launcher.",
   "environment": "client",
+  "icon": "assets/tansclient/textures/gui/htr-client-logo.png",
+  "contact": {
+    "homepage": "https://.gg/htrdx",
+    "discord": "https://discord.gg/htrdx",
+    "issues": "https://github.com/xtellqrys/stellqrys/issues"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "Discord": "https://discord.gg/htrdx"
+      },
+      "badges": ["library"]
+    }
+  },
   "entrypoints": {
     "client": [
       "com.tanlauncher.tansclient.TansClient"

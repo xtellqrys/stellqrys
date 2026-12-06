@@ -156,6 +156,10 @@ tasks.configureEach {
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_1_21_11
+    from("../gradle/bundled-mods.json") {
+        into("assets/tansclient")
+        rename { "bundled-mods.json" }
+    }
     filesMatching("fabric.mod.json") {
         expand(
                 "version": project.version,
