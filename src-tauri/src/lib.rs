@@ -642,6 +642,22 @@ fn cancel_launch(state: tauri::State<'_, LauncherState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn quarantine_incompatible_bundled_mods(
+    game_dir: String,
+    minecraft_version: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, String> {
+    require_access(&app)?;
+    run_blocking(move || {
+        performance_pack::quarantine_incompatible_bundled_mod_duplicates(
+            &game_dir,
+            &minecraft_version,
+        )
+    })
+    .await?
+}
+
+#[tauri::command]
 async fn open_versions_folder(game_dir: String, app: tauri::AppHandle) -> Result<(), String> {
     require_access(&app)?;
     run_blocking(move || {
@@ -1144,6 +1160,7 @@ pub fn run() {
             cancel_download,
             retry_download,
             cancel_launch,
+            quarantine_incompatible_bundled_mods,
             open_versions_folder,
             open_game_folder,
             open_latest_log,

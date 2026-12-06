@@ -30,6 +30,7 @@ import {
   authenticateMicrosoft,
   cancelGameLaunch,
   finishLaunch,
+  quarantineIncompatibleBundledMods,
   getLatestCrashReport,
   getSystemInfo,
   getMinecraftDirectory,
@@ -381,6 +382,21 @@ export function PlayScreen() {
       const gameDir = await getActiveGameDirectory();
       throwIfLaunchCancelled();
       const supportedHtrVersion = getSupportedHtrVersion(selectedVersionId);
+      if (supportedHtrVersion) {
+        setMonotonicLaunchProgress('Checking incompatible bundled mods', 82);
+        const quarantined = await waitForLaunchOperation(
+          quarantineIncompatibleBundledMods(gameDir, supportedHtrVersion.minecraftVersion),
+          30_000,
+          'Mod compatibility check timed out.',
+        );
+        if (quarantined.length > 0) {
+          addLog({
+            level: 'info',
+            message: 'Quarantined incompatible standalone bundled-mod copies',
+            context: { launchId, files: quarantined },
+          });
+        }
+      }
       setMonotonicLaunchProgress(
         supportedHtrVersion ? 'Checking Java 21 runtime...' : 'Checking Java runtime...',
         8,

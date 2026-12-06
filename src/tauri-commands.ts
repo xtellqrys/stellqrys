@@ -142,6 +142,16 @@ export async function cancelGameLaunch(): Promise<void> {
   return invokeNative('cancel_launch');
 }
 
+export async function quarantineIncompatibleBundledMods(
+  gameDir: string,
+  minecraftVersion: string,
+): Promise<string[]> {
+  return invokeNative('quarantine_incompatible_bundled_mods', {
+    gameDir,
+    minecraftVersion,
+  });
+}
+
 export async function finishLaunch(launchId: string): Promise<void> {
   return invokeNative('finish_launch', { launchId });
 }
