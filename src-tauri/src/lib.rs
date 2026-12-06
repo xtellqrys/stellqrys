@@ -1290,6 +1290,35 @@ async fn curseforge_get_mod_files(
     run_blocking(move || curseforge::get_mod_files(mod_id, &mc_version, &mod_loader)).await?
 }
 
+#[cfg(windows)]
+fn register_windows_app_paths() {
+    use std::{env, path::Path};
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+
+    let Ok(executable) = env::current_exe() else {
+        return;
+    };
+    let executable = executable.to_string_lossy().into_owned();
+    let search_directory = Path::new(&executable)
+        .parent()
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    for app_name in ["stellqrys.exe", "htr-launcher.exe"] {
+        let key_path =
+            format!("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{app_name}");
+        if let Ok((key, _)) = hkcu.create_subkey(&key_path) {
+            let _ = key.set_value("", &executable);
+            let _ = key.set_value("Path", &search_directory);
+            let _ = key.set_value("AppName", &"stellqrys");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn register_windows_app_paths() {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1313,6 +1342,7 @@ pub fn run() {
         })
         .setup(|app| {
             download_manager::initialize(event_emitter(app.handle()));
+            register_windows_app_paths();
             let show = MenuItem::with_id(app, "show", "Show HTR Launcher", true, None::<&str>)?;
             let play = MenuItem::with_id(app, "play", "Play Minecraft", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit HTR Launcher", true, None::<&str>)?;
