@@ -319,6 +319,25 @@ async fn launch_game(
     if let Ok(mut current) = state.launch_id.lock() {
         *current = Some(launch_id.clone());
     }
+    if let Some(htr_version) = htr_client::version_for_profile(&version_id) {
+        let quarantined = performance_pack::quarantine_incompatible_bundled_mod_duplicates(
+            &game_dir,
+            htr_version.minecraft_version,
+        )
+        .map_err(|error| {
+            state.launch_in_flight.store(false, Ordering::SeqCst);
+            error
+        })?;
+        if !quarantined.is_empty() {
+            emit_launch_progress(
+                &app,
+                &state.launch_progress,
+                &launch_id,
+                "Quarantined incompatible bundled mod copies",
+                82,
+            );
+        }
+    }
     #[cfg(debug_assertions)]
     if !dev_access_skip_enabled() {
         access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
@@ -390,17 +409,6 @@ async fn launch_game(
         let mut java_path_for_launch = java_path;
         if let Some(htr_version) = htr_client::version_for_profile(&version_id) {
             paths::ensure_directory(std::path::Path::new(&game_dir))?;
-            report_progress("Checking incompatible bundled mods", 82);
-            let quarantined = performance_pack::quarantine_incompatible_bundled_mod_duplicates(
-                &game_dir,
-                htr_version.minecraft_version,
-            )?;
-            if !quarantined.is_empty() {
-                eprintln!(
-                    "Quarantined incompatible standalone bundled-mod copies: {}",
-                    quarantined.join(", ")
-                );
-            }
             report_progress("Checking Java runtime", 5);
             java_path_for_launch = java::ensure_runtime(
                 htr_version.java_major,
