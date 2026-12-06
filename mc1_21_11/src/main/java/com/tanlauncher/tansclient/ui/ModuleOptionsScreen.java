@@ -111,6 +111,23 @@ public final class ModuleOptionsScreen extends Screen {
                 UiTheme.text("Close"), IconTexture.Icon.CLOSE, button -> onClose());
         closeButton.setTooltip(Tooltip.create(UiTheme.text("Close")));
         addRenderableWidget(closeButton);
+        int tabsEnd = this.width - closeWidth - HtrMenuSpacing.SM;
+        int tabGap = HtrMenuSpacing.XS;
+        int tabWidth = Math.max(1,
+                (tabsEnd - panelLeft - tabGap * (ModuleMenuScreen.Tab.values().length - 1))
+                        / ModuleMenuScreen.Tab.values().length);
+        for (int index = 0; index < ModuleMenuScreen.Tab.values().length; index++) {
+            ModuleMenuScreen.Tab tab = ModuleMenuScreen.Tab.values()[index];
+            ModuleMenuScreen.MenuChipButton tabButton = new ModuleMenuScreen.MenuChipButton(
+                    panelLeft + index * (tabWidth + tabGap), 9, tabWidth,
+                    UiButtonRenderer.SMALL_BUTTON_HEIGHT,
+                    UiTheme.text(ModuleMenuScreen.tabDisplayTitle(tab, tabWidth)),
+                    button -> navigateToTab(tab),
+                    () -> tab == ModuleMenuScreen.Tab.MODS,
+                    tab.icon());
+            tabButton.setTooltip(Tooltip.create(UiTheme.text(tab.title())));
+            addRenderableWidget(tabButton);
+        }
 
         backButton = new BackButton(button -> onClose());
         backButton.setPosition(panelLeft, 42);
