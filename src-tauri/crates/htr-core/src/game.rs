@@ -1072,7 +1072,8 @@ fn launch_inner(
         return Err(error);
     }
 
-    let startup_deadline = Instant::now() + Duration::from_secs(60);
+    let startup_deadline = Instant::now() + Duration::from_secs(15);
+    let process_alive_since = Instant::now();
     let mut startup_stable_since = None;
     loop {
         if cancelled.load(Ordering::SeqCst) {
@@ -1101,11 +1102,14 @@ fn launch_inner(
                 break;
             }
         }
+        if process_alive_since.elapsed() >= Duration::from_secs(3) {
+            break;
+        }
         if Instant::now() >= startup_deadline {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!(
-                "Minecraft did not reach a stable startup state within 60 seconds. Check {} and {} for details.",
+                "Minecraft did not reach a stable startup state within 15 seconds. Check {} and {} for details.",
                 stdout_log_path.display(),
                 stderr_log_path.display()
             ));
