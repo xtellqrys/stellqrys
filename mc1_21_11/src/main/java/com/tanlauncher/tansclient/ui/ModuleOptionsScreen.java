@@ -200,19 +200,6 @@ public final class ModuleOptionsScreen extends Screen {
                 .build(), IconTexture.Icon.UPLOAD);
         addRenderableWidget(sidebarExport);
         addRenderableWidget(sidebarImport);
-        if (module.id().equals("waypoints")) {
-            addRenderableWidget(UiActionButtons.withIcon(Button.builder(UiTheme.text("MANAGE WAYPOINTS"), button -> {
-                        if (parent instanceof ModuleMenuScreen menu) {
-                            menu.showTab(ModuleMenuScreen.Tab.WAYPOINTS);
-                        } else {
-                            Minecraft.getInstance().setScreen(
-                                    new ModuleMenuScreen(this, TansClient.modules(), save));
-                        }
-                    })
-                    .bounds(panelLeft + panelWidth - 144, 80, 132, configButtonHeight)
-                    .tooltip(Tooltip.create(UiTheme.text("Open the waypoint list and management tools.")))
-                    .build(), IconTexture.Icon.WAYPOINT));
-        }
         if (module instanceof ResourcePackQuickSwitcherModule) {
             addRenderableWidget(UiActionButtons.withIcon(
                     Button.builder(UiTheme.text("OPEN PACK SWITCHER"), button ->

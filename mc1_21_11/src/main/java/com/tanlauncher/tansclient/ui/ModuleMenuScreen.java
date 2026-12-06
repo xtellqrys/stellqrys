@@ -9,8 +9,6 @@ import com.tanlauncher.tansclient.config.ThemeRegistry;
 import com.tanlauncher.tansclient.modules.visual.FullbrightModule;
 import com.tanlauncher.tansclient.modules.visual.CursorScrollModule;
 import com.tanlauncher.tansclient.setting.NumberSetting;
-import com.tanlauncher.tansclient.waypoint.Waypoint;
-import com.tanlauncher.tansclient.waypoint.WaypointStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -60,7 +58,6 @@ public final class ModuleMenuScreen extends Screen {
     private int cardTextWidth = -1;
     private final Map<Module, Integer> filteredModuleIndices = new LinkedHashMap<>();
     private float[] cardHoverStrength = new float[0];
-    private final Map<String, WaypointWidgets> waypointWidgets = new LinkedHashMap<>();
     private final List<Module> filteredModules = new ArrayList<>();
     private final List<WidgetPosition> tabWidgets = new ArrayList<>();
     private int sidebarWidth = 230;
@@ -99,8 +96,6 @@ public final class ModuleMenuScreen extends Screen {
     private int profilesListY;
     private int themeDescriptionY;
     private int themeOverrideDescriptionY;
-    private int waypointDescriptionY;
-    private int waypointListY;
     private long lastCardHoverFrameNanos;
 
     public ModuleMenuScreen(Screen parent, ModuleManager modules, Runnable save) {
@@ -247,8 +242,6 @@ public final class ModuleMenuScreen extends Screen {
             initModuleControls();
         } else if (selectedTab == Tab.SETTINGS) {
             initSettingsControls();
-        } else if (selectedTab == Tab.WAYPOINTS) {
-            initWaypointControls();
         } else if (selectedTab == Tab.PROFILES) {
             initProfileControls();
         }
@@ -337,7 +330,6 @@ public final class ModuleMenuScreen extends Screen {
                 "Mods",
                 "Profiles",
                 "Keybinds",
-                "Waypoints",
                 "Settings",
                 "Themes",
                 "Changelog",
@@ -365,7 +357,6 @@ public final class ModuleMenuScreen extends Screen {
             case "mods" -> showTab(Tab.MODS);
             case "profiles" -> showTab(Tab.PROFILES);
             case "keybinds" -> Minecraft.getInstance().setScreen(new KeybindManagerScreen(this));
-            case "waypoints" -> showTab(Tab.WAYPOINTS);
             case "settings" -> showTab(Tab.SETTINGS);
             case "themes" -> showTab(Tab.THEME);
             case "changelog" -> showTab(Tab.CHANGELOG);
@@ -378,7 +369,6 @@ public final class ModuleMenuScreen extends Screen {
         return switch (destination) {
             case "mods" -> selectedTab == Tab.MODS;
             case "profiles" -> selectedTab == Tab.PROFILES;
-            case "waypoints" -> selectedTab == Tab.WAYPOINTS;
             case "settings" -> selectedTab == Tab.SETTINGS;
             case "changelog" -> selectedTab == Tab.CHANGELOG;
             case "credits" -> selectedTab == Tab.CREDITS;
@@ -392,7 +382,6 @@ public final class ModuleMenuScreen extends Screen {
             case "mods" -> IconTexture.Icon.MODULES;
             case "profiles" -> IconTexture.Icon.ACCOUNT;
             case "keybinds" -> IconTexture.Icon.KEYBOARD;
-            case "waypoints" -> IconTexture.Icon.WAYPOINT;
             case "settings" -> IconTexture.Icon.GEAR;
             case "changelog" -> IconTexture.Icon.EDIT;
             case "credits" -> IconTexture.Icon.SKINS;
@@ -744,65 +733,6 @@ public final class ModuleMenuScreen extends Screen {
         Minecraft.getInstance().setScreen(new ModuleMenuScreen(parent, modules, save, Tab.SETTINGS));
     }
 
-    private void initWaypointControls() {
-        WaypointStore store = TansClient.waypoints();
-        waypointDescriptionY = 74 + this.font.lineHeight + HtrMenuSpacing.SM;
-        int addButtonY = waypointDescriptionY + paragraphHeight("Saved locations for this world and dimension.")
-                + HtrMenuSpacing.XL;
-        waypointListY = addButtonY + UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
-        Button addWaypoint = Button.builder(UiTheme.text("Add at current location"), button -> {
-                    try {
-                        Waypoint waypoint = store.addCurrent(Minecraft.getInstance(), "Waypoint " + (store.all().size() + 1));
-                        TansClient.saveWaypoints();
-                        statusMessage = "Added " + waypoint.name() + ".";
-                        refreshWaypointScreen();
-                    } catch (IllegalStateException error) {
-                        statusMessage = error.getMessage();
-                    }
-                })
-                .bounds(contentLeft, addButtonY, Math.min(190, Math.max(112, this.width - contentLeft - 20)),
-                        UiButtonRenderer.BUTTON_HEIGHT)
-                .build();
-        addWaypoint.active = WaypointStore.currentContext(Minecraft.getInstance()).isPresent();
-        addRenderableWidget(addWaypoint);
-
-        for (Waypoint waypoint : store.all()) {
-            Button rename = Button.builder(UiTheme.text("Rename"), button ->
-                            Minecraft.getInstance().setScreen(new WaypointRenameScreen(
-                                    this, store, waypoint, TansClient::saveWaypoints)))
-                    .bounds(0, 0, 64, 20)
-                    .build();
-            HtrIconButton color = new HtrIconButton(0, 0, 20, UiTheme.text("Color"),
-                    IconTexture.Icon.COLOR, button -> {
-                        store.update(waypoint.withColor(nextWaypointColor(waypoint.color())));
-                        TansClient.saveWaypoints();
-                        refreshWaypointScreen();
-                    });
-            color.setWidth(58);
-            color.setTooltip(Tooltip.create(UiTheme.text("Change waypoint color")));
-            HtrIconButton icon = new HtrIconButton(0, 0, 20, UiTheme.text("Icon"),
-                    IconTexture.Icon.WAYPOINT, button -> {
-                        store.update(waypoint.withIcon(nextWaypointIcon(waypoint.icon())));
-                        TansClient.saveWaypoints();
-                        refreshWaypointScreen();
-                    });
-            icon.setWidth(62);
-            icon.setTooltip(Tooltip.create(UiTheme.text("Change waypoint icon")));
-            Button delete = Button.builder(UiTheme.text("Delete"), button -> {
-                        store.remove(waypoint.id());
-                        TansClient.saveWaypoints();
-                        refreshWaypointScreen();
-                    })
-                    .bounds(0, 0, 58, 20)
-                    .build();
-            waypointWidgets.put(waypoint.id(), new WaypointWidgets(waypoint, rename, color, icon, delete));
-            addRenderableWidget(rename);
-            addRenderableWidget(color);
-            addRenderableWidget(icon);
-            addRenderableWidget(delete);
-        }
-        updateWaypointWidgets();
-    }
 
     private void initProfileControls() {
         String description = "Profile positions, visibility, scale, and module settings are stored independently.";
@@ -872,8 +802,6 @@ public final class ModuleMenuScreen extends Screen {
             case THEME -> TAB_CONTENT_TOP + 180;
             case PROFILES -> profilesListY + TansClient.hudProfiles().profileNames().size() * 38;
             case CHANGELOG, CREDITS -> TAB_CONTENT_TOP + 260;
-            case WAYPOINTS -> waypointListY
-                    + TansClient.waypoints().all().size() * waypointRowHeight();
             case MODS -> contentBottom;
         };
         for (WidgetPosition position : tabWidgets) {
@@ -952,8 +880,6 @@ public final class ModuleMenuScreen extends Screen {
                 renderSettings(graphics);
             } else if (selectedTab == Tab.THEME) {
                 renderTheme(graphics);
-            } else if (selectedTab == Tab.WAYPOINTS) {
-                renderWaypoints(graphics);
             } else if (selectedTab == Tab.PROFILES) {
                 renderProfiles(graphics);
             } else if (selectedTab == Tab.CHANGELOG) {
@@ -1268,70 +1194,6 @@ public final class ModuleMenuScreen extends Screen {
         }
     }
 
-    private void renderWaypoints(GuiGraphics graphics) {
-        drawTabHeading(graphics, "WAYPOINTS", 74);
-        drawTabParagraph(graphics, "Saved locations for this world and dimension.",
-                waypointDescriptionY);
-        List<Waypoint> waypoints = TansClient.waypoints().all();
-        if (waypoints.isEmpty()) {
-            IconTexture.drawIcon(graphics, IconTexture.Icon.WAYPOINT,
-                    contentLeft + 8, waypointListY + 6, 12);
-            graphics.drawString(this.font,
-                    UiTheme.text("No waypoints yet. Add one while in a world."),
-                    contentLeft + 22, waypointListY + 2, UiTheme.TEXT_SECONDARY);
-            return;
-        }
-        int top = waypointListY - tabContentScroll;
-        int rowHeight = waypointRowHeight();
-        int contentWidth = Math.max(1, this.width - contentLeft - 20);
-        int actionLeft = waypointActionLeft();
-        String previousGroup = "";
-        WaypointStore.Context currentContext = WaypointStore.currentContext(Minecraft.getInstance()).orElse(null);
-        for (int index = 0; index < waypoints.size(); index++) {
-            Waypoint waypoint = waypoints.get(index);
-            int rowY = top + index * rowHeight;
-            String group = waypoint.worldId() + "|" + waypoint.dimensionId();
-            graphics.fill(contentLeft, rowY, this.width - 20, rowY + rowHeight - 4,
-                    surfaceColor(TansClient.preferences().menuOpacity().value()));
-            if (!group.equals(previousGroup)) {
-                graphics.drawString(this.font,
-                        UiTheme.text(trimToWidth(waypoint.worldId() + "  /  " + waypoint.dimensionId(),
-                                contentWidth - 20)),
-                        contentLeft + 10, rowY + 3, UiTheme.TEXT_MUTED);
-                previousGroup = group;
-            }
-            graphics.fill(contentLeft + 10, rowY + 21, contentLeft + 17, rowY + 28, waypoint.color());
-            graphics.drawString(this.font, UiTheme.text(trimToWidth(waypoint.name(),
-                            Math.max(1, rowHeight > 42 ? contentWidth - 48 : actionLeft - contentLeft - 32))),
-                    contentLeft + 24, rowY + 18, UiTheme.TEXT);
-            String location = waypoint.x() + ", " + waypoint.y() + ", " + waypoint.z();
-            String navigation = currentContext != null
-                    && currentContext.worldId().equals(waypoint.worldId())
-                    && currentContext.dimensionId().equals(waypoint.dimensionId())
-                    ? navigationInfo(waypoint, Minecraft.getInstance())
-                    : "Other world/dimension";
-            if (rowHeight > 42) {
-                graphics.drawString(this.font, UiTheme.text(trimToWidth(location + "  -  " + navigation,
-                                contentWidth - 48)),
-                        contentLeft + 24, rowY + 29, UiTheme.TEXT_SECONDARY);
-            } else if (actionLeft > contentLeft + 264) {
-                graphics.drawString(this.font,
-                        UiTheme.text(trimToWidth(location + "  -  " + navigation,
-                                actionLeft - contentLeft - 272)),
-                        contentLeft + 264, rowY + 18, UiTheme.TEXT_SECONDARY);
-            }
-        }
-    }
-
-    private int waypointRowHeight() {
-        return this.width - contentLeft - 20 < 430 ? 64 : 42;
-    }
-
-    private int waypointActionLeft() {
-        int availableWidth = Math.max(168, this.width - contentLeft - 36);
-        int groupWidth = Math.min(242, availableWidth);
-        return Math.max(contentLeft + 4, this.width - 24 - groupWidth);
-    }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
@@ -1479,38 +1341,6 @@ public final class ModuleMenuScreen extends Screen {
         showTab(tab);
     }
 
-    private void refreshWaypointScreen() {
-        Minecraft.getInstance().setScreen(new ModuleMenuScreen(parent, modules, save, Tab.WAYPOINTS));
-    }
-
-    private void updateWaypointWidgets() {
-        List<Waypoint> waypoints = TansClient.waypoints().all();
-        int rowHeight = waypointRowHeight();
-        int groupWidth = Math.min(242, Math.max(168, this.width - contentLeft - 36));
-        int buttonWidth = (groupWidth - HtrMenuSpacing.XS * 3) / 4;
-        int actionLeft = waypointActionLeft();
-        for (int index = 0; index < waypoints.size(); index++) {
-            Waypoint waypoint = waypoints.get(index);
-            WaypointWidgets widgets = waypointWidgets.get(waypoint.id());
-            if (widgets == null) {
-                continue;
-            }
-            int y = waypointListY + index * rowHeight
-                    + (rowHeight > 42 ? 38 : 17) - tabContentScroll;
-            widgets.rename.setPosition(actionLeft, y);
-            widgets.color.setPosition(actionLeft + buttonWidth + HtrMenuSpacing.XS, y);
-            widgets.icon.setPosition(actionLeft + (buttonWidth + HtrMenuSpacing.XS) * 2, y);
-            widgets.delete.setPosition(actionLeft + (buttonWidth + HtrMenuSpacing.XS) * 3, y);
-            widgets.rename.setWidth(buttonWidth);
-            widgets.color.setWidth(buttonWidth);
-            widgets.icon.setWidth(buttonWidth);
-            widgets.delete.setWidth(buttonWidth);
-            widgets.rename.visible = true;
-            widgets.color.visible = true;
-            widgets.icon.visible = true;
-            widgets.delete.visible = true;
-        }
-    }
 
     private void refreshCards() {
         filteredModules.clear();
@@ -1685,37 +1515,7 @@ public final class ModuleMenuScreen extends Screen {
         return value.length() <= maxLength ? value : value.substring(0, maxLength - 1) + "...";
     }
 
-    private static int nextWaypointColor(int current) {
-        int[] colors = ThemeRegistry.presets().stream()
-                .mapToInt(ThemeRegistry.Palette::accent)
-                .toArray();
-        for (int index = 0; index < colors.length; index++) {
-            if (colors[index] == current) {
-                return colors[(index + 1) % colors.length];
-            }
-        }
-        return colors[0];
-    }
 
-    private static String nextWaypointIcon(String current) {
-        List<String> icons = List.of("star", "skull", "flag", "diamond");
-        int index = icons.indexOf(current);
-        return icons.get((index + 1) % icons.size());
-    }
-
-    private static String navigationInfo(Waypoint waypoint, Minecraft client) {
-        if (client.player == null) {
-            return "Player unavailable";
-        }
-        double dx = waypoint.x() + 0.5 - client.player.getX();
-        double dy = waypoint.y() - client.player.getY();
-        double dz = waypoint.z() + 0.5 - client.player.getZ();
-        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        String[] directions = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-        double bearing = Math.toDegrees(Math.atan2(dx, -dz));
-        int directionIndex = Math.floorMod((int) Math.round((bearing + 22.5) / 45.0), directions.length);
-        return String.format(Locale.ROOT, "%.1fm %s", distance, directions[directionIndex]);
-    }
 
     static String tabDisplayTitle(Tab tab, int width) {
         String title = tab.title();
@@ -1728,7 +1528,6 @@ public final class ModuleMenuScreen extends Screen {
                 case SETTINGS -> "SET";
                 case THEME -> "THEME";
                 case PROFILES -> "PRO";
-                case WAYPOINTS -> "WPT";
                 case CHANGELOG -> "LOG";
                 case CREDITS -> "INFO";
             };
@@ -1738,7 +1537,6 @@ public final class ModuleMenuScreen extends Screen {
             case SETTINGS -> "SET";
             case THEME -> "THEMES";
             case PROFILES -> "PROF";
-            case WAYPOINTS -> "WAYPTS";
             case CHANGELOG -> "CHANGES";
             case CREDITS -> "CREDITS";
         };
@@ -1749,7 +1547,6 @@ public final class ModuleMenuScreen extends Screen {
         SETTINGS("SETTINGS", IconTexture.Icon.GEAR),
         THEME("THEMES", IconTexture.Icon.THEME),
         PROFILES("PROFILES", IconTexture.Icon.ACCOUNT),
-        WAYPOINTS("WAYPOINTS", IconTexture.Icon.WAYPOINT),
         CHANGELOG("CHANGELOG", IconTexture.Icon.EDIT),
         CREDITS("CREDITS", IconTexture.Icon.SKINS);
 
@@ -1932,7 +1729,6 @@ public final class ModuleMenuScreen extends Screen {
 
     private record CardWidgets(Module module, Button status, Button gear, Button favorite) {}
 
-    private record WaypointWidgets(Waypoint waypoint, Button rename, Button color, Button icon, Button delete) {}
 
     private record WidgetPosition(AbstractWidget widget, int baseY) {}
 }
