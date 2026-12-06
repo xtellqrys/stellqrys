@@ -1136,6 +1136,12 @@ public final class ModuleMenuScreen extends Screen {
         int cardWidth = Math.max(1, (contentWidth - CARD_GAP * (columns - 1)) / columns);
         int top = moduleCardsTop();
         int viewportHeight = cardViewportHeight();
+        if (top >= 54) {
+            UiText.drawTrackedCentered(graphics, this.font,
+                    "BUNDLED PERFORMANCE: FerriteCore | Lithium | ImmediatelyFast | Cloth Config | BadOptimizations",
+                    contentLeft + contentWidth / 2, top - 16,
+                    UiTheme.TEXT_SECONDARY, 0);
+        }
         animateCardScroll();
         updateCardWidgets(columns, viewportHeight);
         int stride = cardHeight + CARD_GAP;
@@ -1247,14 +1253,11 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int calculateCardHeight() {
-        int viewportHeight = Math.max(1, this.height - moduleCardsTop() - CONTENT_BOTTOM);
-        int widthColumns = columnsForContent(moduleGridWidth());
-        int compact = this.width < 700 || widthColumns == 1 ? 12 : 0;
-        int targetRows = this.height < 480 ? 2 : 3;
-        int heightForRows = (viewportHeight - CARD_GAP * (targetRows - 1)) / targetRows;
-        int minHeight = Math.max(UiMetrics.CARD_MIN_HEIGHT - compact, 74);
-        int maxHeight = this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT;
-        return Math.max(minHeight, Math.min(maxHeight, heightForRows));
+        int compact = this.width < 700 ? 12 : 0;
+        int height = this.height < 480 ? 88 : UiMetrics.CARD_MIN_HEIGHT;
+        int minHeight = Math.max(height - compact, 74);
+        return Math.max(minHeight, Math.min(this.width < 700 ? 116 : UiMetrics.CARD_MAX_HEIGHT,
+                minHeight));
     }
 
     private int moduleGridWidth() {
@@ -1278,10 +1281,7 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int cardViewportHeight() {
-        int screenViewport = Math.max(1, this.height - moduleCardsTop() - CONTENT_BOTTOM);
-        int targetRows = this.height < 480 ? 2 : 3;
-        int visibleRowsHeight = cardHeight * targetRows + CARD_GAP * (targetRows - 1);
-        return Math.min(screenViewport, visibleRowsHeight);
+        return Math.max(1, this.height - moduleCardsTop() - CONTENT_BOTTOM);
     }
 
     private int moduleCardsTop() {

@@ -50,6 +50,19 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private static final Set<String> HIDDEN_IDS = Set.of(
             "minecraft", "java", "fabricloader", "fabric-api", "tansclient"
     );
+    private static final Set<String> BUNDLED_MOD_IDS = Set.of(
+            "ferritecore",
+            "ferrite-core",
+            "lithium",
+            "immediatelyfast",
+            "immediately-fast",
+            "cloth-config",
+            "badoptimizations",
+            "language-reload",
+            "fastquit",
+            "fast-ip-ping",
+            "krypton"
+    );
 
     private final Screen parent;
     private final List<ModEntry> allMods;
@@ -61,7 +74,7 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private final List<LinkHit> renderedLinkHits = new ArrayList<>();
     private String searchText = "";
     private String selectedModId;
-    private boolean showLibraries;
+    private boolean showLibraries = true;
     private boolean clientOnly;
     private boolean sortById;
     private boolean filterMenuOpen;
@@ -425,7 +438,9 @@ public final class InstalledModsScreen extends MenuScaledScreen {
         graphics.drawCenteredString(this.font, Component.literal("Mods"),
                 this.width / 2, compactLayout ? 2 : 12, UiTheme.TEXT);
         graphics.drawString(this.font,
-                Component.literal(folderError == null ? "Showing " + filteredMods.size() + " mods" : folderError),
+                Component.literal(folderError == null
+                        ? "Showing " + filteredMods.size() + " mods | Bundled: 9 performance mods"
+                        : folderError),
                 contentLeft, listTop - 14, folderError == null ? UiTheme.TEXT_SECONDARY : UiTheme.DANGER);
 
         int listRight = contentLeft + listWidth;
@@ -519,6 +534,9 @@ public final class InstalledModsScreen extends MenuScaledScreen {
 
     private static List<String> badges(ModEntry entry) {
         List<String> badges = new ArrayList<>(2);
+        if (BUNDLED_MOD_IDS.contains(entry.metadata().getId())) {
+            badges.add("Bundled");
+        }
         if (isClientOnly(entry.metadata())) {
             badges.add("Client");
         }

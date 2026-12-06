@@ -58,7 +58,7 @@ User-added files are never deleted.
 ## Size
 
 - Before: embedded HTR Client jar 2,078,851 bytes.
-- After layout fix: remapped HTR Client jar 4,664,488 bytes; embedded copy 4,664,488 bytes.
+- After responsive Mods fix: remapped HTR Client jar 4,664,709 bytes; embedded copy 4,664,709 bytes.
 - Fresh release MSI: 12.41 MiB.
 - Fresh release NSIS installer: 10.05 MiB.
 - Release smoke: unsigned executable remained running for the 10-second smoke interval and was stopped.
