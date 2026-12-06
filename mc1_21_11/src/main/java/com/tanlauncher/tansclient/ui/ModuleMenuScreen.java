@@ -1173,8 +1173,7 @@ public final class ModuleMenuScreen extends Screen {
     }
 
     private int calculateCardHeight() {
-        int height = this.height < 480 ? 104 : 112;
-        return Math.max(104, Math.min(this.width < 700 ? 104 : 112, height));
+        return this.width < 700 ? 124 : 136;
     }
 
     private int moduleGridWidth() {
