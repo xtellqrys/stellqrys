@@ -372,6 +372,17 @@ async fn launch_game(
         let mut java_path_for_launch = java_path;
         if let Some(htr_version) = htr_client::version_for_profile(&version_id) {
             paths::ensure_directory(std::path::Path::new(&game_dir))?;
+            report_progress("Checking incompatible bundled mods", 82);
+            let quarantined = performance_pack::quarantine_incompatible_bundled_mod_duplicates(
+                &game_dir,
+                htr_version.minecraft_version,
+            )?;
+            if !quarantined.is_empty() {
+                eprintln!(
+                    "Quarantined incompatible standalone bundled-mod copies: {}",
+                    quarantined.join(", ")
+                );
+            }
             report_progress("Checking Java runtime", 5);
             java_path_for_launch = java::ensure_runtime(
                 htr_version.java_major,

@@ -4,7 +4,7 @@ use sha1::{Digest as Sha1Digest, Sha1};
 use sha2::{Digest as Sha2Digest, Sha512};
 use std::{
     fs,
-    io::Cursor,
+    io::{Cursor, Read},
     path::Path,
     sync::{Arc, Mutex},
     time::SystemTime,
@@ -988,6 +988,97 @@ fn remove_managed_mod(game: &Path, key: &str, manifest: &mut ManagedManifest) {
     );
 }
 
+pub fn quarantine_incompatible_bundled_mod_duplicates(
+    game_dir: &str,
+    minecraft_version: &str,
+) -> Result<Vec<String>, String> {
+    let game = Path::new(game_dir);
+    let mods_dir = game.join("mods");
+    if !mods_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let bundled = bundled_mod_keys()?;
+    let bundled_keys: std::collections::HashSet<&str> =
+        bundled.iter().map(String::as_str).collect();
+    let disabled_dir = game.join("disabled_mods");
+    paths::ensure_directory(&disabled_dir)?;
+    let mut quarantined = Vec::new();
+    let entries = fs::read_dir(&mods_dir)
+        .map_err(|error| format!("Could not inspect the mods folder: {error}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file()
+            || !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.to_ascii_lowercase().ends_with(".jar"))
+        {
+            continue;
+        }
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(_) => continue,
+        };
+        let mut archive = match ZipArchive::new(Cursor::new(bytes)) {
+            Ok(archive) => archive,
+            Err(_) => continue,
+        };
+        let mut metadata = String::new();
+        let mod_id = {
+            let mut entry = match archive.by_name("fabric.mod.json") {
+                Ok(entry) => entry,
+                Err(_) => continue,
+            };
+            if entry.read_to_string(&mut metadata).is_err() {
+                continue;
+            }
+            let json = match serde_json::from_str::<serde_json::Value>(&metadata) {
+                Ok(json) => json,
+                Err(_) => continue,
+            };
+            json.get("id")
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        };
+        let Some(mod_id) = mod_id else {
+            continue;
+        };
+        if !bundled_keys.contains(mod_id.as_str()) {
+            continue;
+        }
+        let json = match serde_json::from_str::<serde_json::Value>(&metadata) {
+            Ok(json) => json,
+            Err(_) => continue,
+        };
+        let minecraft_constraint = json
+            .get("depends")
+            .and_then(|depends| depends.get("minecraft"))
+            .and_then(serde_json::Value::as_str);
+        let incompatible = minecraft_constraint
+            .is_some_and(|constraint| !clause_accepts(constraint, minecraft_version));
+        if !incompatible {
+            continue;
+        }
+        let Some(file_name) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        let target = disabled_dir.join(&file_name);
+        if target.exists() {
+            continue;
+        }
+        fs::rename(&path, &target)
+            .map_err(|error| format!("Could not quarantine incompatible {mod_id}: {error}"))?;
+        quarantined.push(file_name);
+    }
+    quarantined.sort();
+    quarantined.dedup();
+    Ok(quarantined)
+}
+
 pub fn list_bundled_duplicate_files(game_dir: &str) -> Result<Vec<String>, String> {
     let game = Path::new(game_dir);
     let manifest_path = game.join(".tanlauncher-performance-pack.json");
@@ -1136,9 +1227,10 @@ mod tests {
     use super::{
         bundled_mod_keys, clause_accepts, constraint_accepts, list_bundled_duplicate_files,
         monotonic_progress, parse_retry_after, percent_encode_json_string, prune_cache,
-        remove_managed_mod, required_dependency_project_ids, retry_three, safe_mod_filename,
-        select_version, validate_fabric_jar, ManagedManifest, ManagedMod, ProjectDependency,
-        ProjectFile, ProjectVersion, PACK_MODS,
+        quarantine_incompatible_bundled_mod_duplicates, remove_managed_mod,
+        required_dependency_project_ids, retry_three, safe_mod_filename, select_version,
+        validate_fabric_jar, ManagedManifest, ManagedMod, ProjectDependency, ProjectFile,
+        ProjectVersion, PACK_MODS,
     };
     use sha2::Digest;
     use std::{fs, io::Write, time::SystemTime};
@@ -1260,6 +1352,58 @@ mod tests {
         assert!(!PACK_MODS
             .iter()
             .any(|mod_definition| mod_definition.key == "exordium"));
+    }
+
+    #[test]
+    fn quarantines_only_incompatible_bundled_mod_copies() {
+        let root = std::env::current_dir().expect("cwd").join(format!(
+            "bundled-incompatibility-test-{}",
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mods = root.join("mods");
+        fs::create_dir_all(&mods).expect("create mods");
+
+        let mut wrong = ZipWriter::new(
+            fs::File::create(mods.join("lithium-fabric-0.25.3+mc26.2.jar"))
+                .expect("create wrong jar"),
+        );
+        wrong
+            .start_file("fabric.mod.json", SimpleFileOptions::default())
+            .expect("start wrong metadata");
+        wrong
+            .write_all(br#"{"id":"lithium","depends":{"minecraft":"26.2"}} "#)
+            .expect("write wrong metadata");
+        wrong.finish().expect("finish wrong jar");
+
+        let mut unrelated = ZipWriter::new(
+            fs::File::create(mods.join("unrelated.jar")).expect("create unrelated jar"),
+        );
+        unrelated
+            .start_file("fabric.mod.json", SimpleFileOptions::default())
+            .expect("start unrelated metadata");
+        unrelated
+            .write_all(br#"{"id":"unrelated","depends":{"minecraft":"26.2"}} "#)
+            .expect("write unrelated metadata");
+        unrelated.finish().expect("finish unrelated jar");
+
+        let quarantined = quarantine_incompatible_bundled_mod_duplicates(
+            root.to_string_lossy().as_ref(),
+            "1.21.11",
+        )
+        .expect("quarantine incompatible mods");
+        assert_eq!(
+            quarantined,
+            vec!["lithium-fabric-0.25.3+mc26.2.jar".to_string()]
+        );
+        assert!(mods.join("lithium-fabric-0.25.3+mc26.2.jar").exists() == false);
+        assert!(root
+            .join("disabled_mods/lithium-fabric-0.25.3+mc26.2.jar")
+            .is_file());
+        assert!(mods.join("unrelated.jar").is_file());
+        fs::remove_dir_all(root).expect("clean incompatibility test");
     }
 
     #[test]
