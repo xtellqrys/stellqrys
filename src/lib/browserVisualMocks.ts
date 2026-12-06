@@ -27,6 +27,10 @@ export async function visualMockInvoke<T>(
       corruptFiles: [],
     },
     install_performance_pack: [],
+    launch_game: {
+      success: true,
+      pid: 42424,
+    },
     search_curseforge: {
       pagination: { index: 0, pageSize: 24, totalCount: 0, resultCount: 0 },
       data: [],
