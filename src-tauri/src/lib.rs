@@ -4,6 +4,8 @@ pub use htr_core::*;
 use serde::Serialize;
 use std::{
     collections::HashMap,
+    fs::{create_dir_all, OpenOptions},
+    io::Write,
     process::Child,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -59,6 +61,46 @@ struct TauriEventEmitter {
     app: tauri::AppHandle,
 }
 
+struct LaunchGuard {
+    launch_id: String,
+    launch_in_flight: Arc<AtomicBool>,
+    launch_cancelled: Arc<AtomicBool>,
+    launch_progress: Arc<AtomicU8>,
+    launch_id_slot: Arc<Mutex<Option<String>>>,
+}
+
+impl LaunchGuard {
+    fn new(launch_id: String, state: &tauri::State<'_, LauncherState>) -> Option<Self> {
+        if state
+            .launch_in_flight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return None;
+        }
+        Some(Self {
+            launch_id: launch_id.clone(),
+            launch_in_flight: Arc::clone(&state.launch_in_flight),
+            launch_cancelled: Arc::clone(&state.launch_cancelled),
+            launch_progress: Arc::clone(&state.launch_progress),
+            launch_id_slot: Arc::clone(&state.launch_id),
+        })
+    }
+}
+
+impl Drop for LaunchGuard {
+    fn drop(&mut self) {
+        if let Ok(mut current) = self.launch_id_slot.lock() {
+            if current.as_deref() == Some(self.launch_id.as_str()) {
+                *current = None;
+            }
+        }
+        self.launch_in_flight.store(false, Ordering::SeqCst);
+        self.launch_cancelled.store(false, Ordering::SeqCst);
+        self.launch_progress.store(0, Ordering::SeqCst);
+    }
+}
+
 impl htr_core::events::EventEmitter for TauriEventEmitter {
     fn download_progress(&self, snapshot: download_manager::DownloadSnapshot) {
         if let Err(error) = self.app.emit("htr-download-progress", snapshot) {
@@ -83,6 +125,49 @@ fn event_emitter(app: &tauri::AppHandle) -> Arc<dyn htr_core::events::EventEmitt
     Arc::new(TauriEventEmitter { app: app.clone() })
 }
 
+fn append_launch_log(launch_id: &str, stage: &str, outcome: &str) {
+    let Some(appdata) = std::env::var_os("APPDATA") else {
+        eprintln!(
+            "launch={} stage={} outcome={} (launcher log unavailable)",
+            launch_id, stage, outcome
+        );
+        return;
+    };
+    let log_dir = std::path::PathBuf::from(appdata)
+        .join("HTR Launcher")
+        .join("logs");
+    if create_dir_all(&log_dir).is_err() {
+        eprintln!("launch={} stage={} outcome={}", launch_id, stage, outcome);
+        return;
+    }
+    let log_path = log_dir.join("launcher.log");
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default();
+    let mut detail = outcome.replace('\n', " ").replace('\r', " ");
+    for key_name in [
+        "CURSEFORGE_API_KEY",
+        "TANLAUNCHER_MICROSOFT_CLIENT_ID",
+        "TANLAUNCHER_DISCORD_APPLICATION_ID",
+    ] {
+        if let Ok(value) = std::env::var(key_name) {
+            if !value.is_empty() {
+                detail = detail.replace(&value, "[REDACTED]");
+            }
+        }
+    }
+    let line = format!(
+        "{timestamp} launch={} stage={} outcome={}\n",
+        launch_id, stage, detail
+    );
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_path) {
+        let _ = file.write_all(line.as_bytes());
+        let _ = file.flush();
+    }
+    eprintln!("{}", line.trim_end());
+}
+
 fn access_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_data_dir()
@@ -102,6 +187,7 @@ fn emit_launch_progress(
     }
     let progress = progress.max(previous);
     max_progress.store(progress, Ordering::SeqCst);
+    append_launch_log(launch_id, stage, &format!("progress={}%", progress));
     if let Err(error) = app.emit(
         "htr-launch-progress",
         LaunchProgress {
@@ -307,13 +393,15 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
-    if state
-        .launch_in_flight
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return Err("A launch is already in progress for this profile.".into());
-    }
+    let Some(_launch_guard) = LaunchGuard::new(launch_id.clone(), &state) else {
+        append_launch_log(
+            &launch_id,
+            "Launch guard",
+            "ignored: another launch is already running",
+        );
+        return Err("A launch is already running. Wait for it to finish or cancel it.".into());
+    };
+    append_launch_log(&launch_id, "Launch start", "started");
     state.launch_cancelled.store(false, Ordering::SeqCst);
     state.launch_progress.store(0, Ordering::SeqCst);
     if let Ok(mut current) = state.launch_id.lock() {
@@ -325,7 +413,11 @@ async fn launch_game(
             htr_version.minecraft_version,
         )
         .map_err(|error| {
-            state.launch_in_flight.store(false, Ordering::SeqCst);
+            append_launch_log(
+                &launch_id,
+                "Bundled mod duplicate check",
+                &format!("failed: {error}"),
+            );
             error
         })?;
         if !quarantined.is_empty() {
@@ -341,13 +433,17 @@ async fn launch_game(
     #[cfg(debug_assertions)]
     if !dev_access_skip_enabled() {
         access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-            state.launch_in_flight.store(false, Ordering::SeqCst);
+            append_launch_log(&launch_id, "Access check", &format!("failed: {error}"));
             error
         })?;
+        append_launch_log(&launch_id, "Access check", "approved");
+        append_launch_log(&launch_id, "Access check", "approved");
+    } else {
+        append_launch_log(&launch_id, "Access check", "development bypass active");
     }
     #[cfg(not(debug_assertions))]
     access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-        state.launch_in_flight.store(false, Ordering::SeqCst);
+        append_launch_log(&launch_id, "Access check", &format!("failed: {error}"));
         error
     })?;
     let app_data_dir = app
@@ -395,12 +491,19 @@ async fn launch_game(
     let launch_cancelled = Arc::clone(&state.launch_cancelled);
     let shutting_down = Arc::clone(&state.shutting_down);
     let launch_progress = Arc::clone(&state.launch_progress);
+    let launch_id_for_closure = launch_id.clone();
     launch_cancelled.store(false, Ordering::SeqCst);
     let emitter = event_emitter(&app);
     let launch_result = run_blocking(move || {
         let mut report_progress = |stage: &str, progress: u8| {
             let monotonic = progress.max(82);
-            emit_launch_progress(&app, &launch_progress, &launch_id, stage, monotonic);
+            emit_launch_progress(
+                &app,
+                &launch_progress,
+                &launch_id_for_closure,
+                stage,
+                monotonic,
+            );
         };
         if launch_cancelled.load(Ordering::SeqCst) {
             return Err("Launch cancelled.".into());
@@ -481,13 +584,33 @@ async fn launch_game(
     let result = match launch_result {
         Ok(result) => result,
         Err(error) => {
+            append_launch_log(&launch_id, "Minecraft spawn", &format!("failed: {error}"));
             presence.set_idle();
             return Err(error);
         }
     };
     if result.success {
+        append_launch_log(
+            &launch_id,
+            "Minecraft spawn",
+            &format!(
+                "success pid={}",
+                result
+                    .pid
+                    .map(|pid| pid.to_string())
+                    .unwrap_or_else(|| "unknown".into())
+            ),
+        );
         state.presence.set_game(&presence_version);
     } else {
+        append_launch_log(
+            &launch_id,
+            "Minecraft spawn",
+            &format!(
+                "failed: {}",
+                result.error.as_deref().unwrap_or("launch failed")
+            ),
+        );
         presence.set_idle();
     }
     Ok(result)

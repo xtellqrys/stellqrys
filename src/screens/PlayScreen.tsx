@@ -102,6 +102,7 @@ export function PlayScreen() {
   const [isLoadingLocalVersions, setIsLoadingLocalVersions] = useState(false);
   const [offlineUsername, setOfflineUsername] = useState('');
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launchErrorStage, setLaunchErrorStage] = useState<string>('Launch');
   const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [isStoppingGame, setIsStoppingGame] = useState(false);
   const [isQuickActionBusy, setIsQuickActionBusy] = useState(false);
@@ -306,6 +307,7 @@ export function PlayScreen() {
   const setMonotonicLaunchProgress = (stage: string, progress: number) => {
     const nextProgress = Math.max(launchProgressMaxRef.current, progress);
     launchProgressMaxRef.current = nextProgress;
+    setLaunchErrorStage(stage);
     setLaunchProgress({ stage, progress: nextProgress });
   };
 
@@ -633,6 +635,7 @@ export function PlayScreen() {
       application: '.gg/htrdx',
       capturedAt: new Date().toISOString(),
       platform: navigator.userAgent,
+      stage: launchErrorStage,
       error: launchError,
       recentLogs: logs.slice(-100).map(({ timestamp, level, message, context }) => ({
         timestamp: new Date(timestamp).toISOString(),
@@ -1470,7 +1473,7 @@ export function PlayScreen() {
                 <div className="flex items-start gap-3">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-text">Launch failed</p>
+                    <p className="font-medium text-text">Launch failed - {launchErrorStage}</p>
                     <p className="mt-1 break-words text-caption text-text-muted">{launchError}</p>
                   </div>
                 </div>
@@ -1479,7 +1482,7 @@ export function PlayScreen() {
                     View logs
                   </button>
                   <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleCopyFailureDiagnostics()}>
-                    Copy diagnostics
+                    Copy details
                   </button>
                   <button type="button" className="btn-secondary px-3 py-1.5 text-caption" onClick={() => void handleLaunch()}>
                     Retry

@@ -211,8 +211,8 @@ pub struct GameResolution {
 #[derive(Debug, Serialize)]
 pub struct LaunchResult {
     pub success: bool,
-    pid: Option<u32>,
-    error: Option<String>,
+    pub pid: Option<u32>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
