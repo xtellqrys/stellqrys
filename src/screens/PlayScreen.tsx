@@ -495,6 +495,12 @@ export function PlayScreen() {
         'Minecraft preparation timed out. Cancel and retry, or check your network and Java configuration.',
       );
 
+      if (!result || typeof result !== 'object') {
+        throw new Error(
+          'The launcher did not return a launch result. Minecraft may still be starting. Wait briefly, then retry.',
+        );
+      }
+
       if (result.success) {
         void writeLauncherLaunchLog(launchId, 'Frontend launch', 'success');
         await finishLaunch(launchId).catch(() => undefined);
