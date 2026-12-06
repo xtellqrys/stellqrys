@@ -1,0 +1,42 @@
+{
+  "required": true,
+  "package": "com.tanlauncher.tansclient.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPacketListenerMixin",
+    "GuiMixin",
+    "GameRendererZoomMixin",
+    "GameRendererFrameMixin",
+    "ClientDisconnectDiagnosticsMixin",
+    "MinecraftServerDiagnosticsMixin",
+    "ScreenEffectRendererMixin",
+    "MouseHandlerFreelookMixin",
+    "CameraFreelookMixin",
+    "LivingEntityRendererMixin",
+    "ClientLevelMixin",
+    "SkyRendererMixin",
+    "KeyMappingMixin",
+    "PlayerTabOverlayMixin",
+    "ChatComponentMixin",
+    "SystemToastThemeMixin",
+    "CloudRendererMixin",
+    "PlayerTeamMixin",
+    "EntityRendererMixin",
+    "MediaControlsMixin",
+    "ButtonThemeMixin",
+    "TooltipThemeMixin",
+    "ButtonHitTestMixin",
+    "ButtonActionGuardMixin",
+    "SliderThemeMixin",
+    "ScreenWidgetInvoker",
+    "JoinMultiplayerScreenAccessor",
+    "SelectWorldScreenAccessor",
+    "WorldSelectionListMixin",
+    "SelectionListThemeMixin",
+    "SelectionListHoverMixin",
+    "ServerFavoriteMarkerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

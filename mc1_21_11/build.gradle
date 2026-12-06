@@ -19,6 +19,7 @@ base {
 
 sourceSets {
     main {
+        resources.srcDirs = ["../spotify-overlay/src/main/resources"]
         def optimizedOverrides = [
                 "core/Module.java",
                 "core/ModuleManager.java",
@@ -71,7 +72,7 @@ sourceSets {
                 "**/util/PerformanceHistoryStore.java",
                 "**/waypoint/Waypoint.java"
         )
-        resources.srcDirs = ["../spotify-overlay/src/main/resources"]
+        resources.srcDirs = ["src/main/resources", "../spotify-overlay/src/main/resources"]
     }
     test {
         java.srcDirs = ["src/test/java", "../spotify-overlay/src/test/java"]
@@ -158,6 +159,7 @@ tasks.named("jar") {
     dependsOn("verifyBundledModHashes")
 }
 
+
 tasks.withType(JavaCompile).configureEach {
     dependsOn("syncOverlaySources")
 }
@@ -165,12 +167,17 @@ tasks.withType(JavaCompile).configureEach {
 tasks.configureEach {
     if (name == "sourcesJar") {
         dependsOn("syncOverlaySources")
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 }
 
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_1_21_11
+    exclude("tansclient.mixins.json")
+    from("src/main/resources") {
+        include("tansclient.mixins.json")
+    }
     from("../gradle/bundled-mods.json") {
         into("assets/tansclient")
         rename { "bundled-mods.json" }
