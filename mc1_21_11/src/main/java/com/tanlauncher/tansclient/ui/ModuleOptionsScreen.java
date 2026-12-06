@@ -103,28 +103,10 @@ public final class ModuleOptionsScreen extends Screen {
         cardWidth = panelWidth;
         collapsedSections.putIfAbsent(OptionSection.HUD, true);
 
-        int tabGap = HtrMenuSpacing.XS;
         int closeWidth = 24;
         boolean inGame = Minecraft.getInstance().player != null;
-        int toastReserve = inGame ? 300 : 0;
-        int tabsEnd = this.width - closeWidth - HtrMenuSpacing.SM - toastReserve;
-        int tabsStart = panelLeft;
-        int tabWidth = Math.max(1,
-                (tabsEnd - tabsStart - tabGap * 4) / ModuleMenuScreen.Tab.values().length);
-        int tabsLeft = tabsStart;
-        for (int index = 0; index < ModuleMenuScreen.Tab.values().length; index++) {
-            ModuleMenuScreen.Tab tab = ModuleMenuScreen.Tab.values()[index];
-            ModuleMenuScreen.MenuChipButton tabButton = new ModuleMenuScreen.MenuChipButton(
-                    tabsLeft + index * (tabWidth + tabGap), 9, tabWidth, UiButtonRenderer.SMALL_BUTTON_HEIGHT,
-                    UiTheme.text(ModuleMenuScreen.tabDisplayTitle(tab, tabWidth)),
-                    button -> navigateToTab(tab),
-                    () -> tab == ModuleMenuScreen.Tab.MODS, tab.icon());
-            addRenderableWidget(tabButton);
-        }
         HtrIconButton closeButton = new HtrIconButton(
-                inGame
-                        ? Math.max(8, panelLeft - closeWidth - HtrMenuSpacing.XS)
-                        : this.width - closeWidth - HtrMenuSpacing.SM,
+                this.width - closeWidth - HtrMenuSpacing.SM,
                 9, closeWidth,
                 UiTheme.text("Close"), IconTexture.Icon.CLOSE, button -> onClose());
         closeButton.setTooltip(Tooltip.create(UiTheme.text("Close")));

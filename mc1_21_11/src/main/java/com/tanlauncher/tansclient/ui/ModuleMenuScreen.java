@@ -74,7 +74,6 @@ public final class ModuleMenuScreen extends Screen {
     private double displayedScrollOffset;
     private long lastScrollFrameNanos;
     private boolean sortByCategory;
-    private EditBox searchBox;
     private EditBox headerSearchBox;
     private HtrIconButton headerBackButton;
     private HtrIconButton headerForwardButton;
@@ -95,7 +94,6 @@ public final class ModuleMenuScreen extends Screen {
     private int tabContentHeight;
     private int settingsIntroY;
     private int settingsScaleLabelY;
-    private int settingsMenuSummaryY;
     private int settingsOpacitySummaryY;
     private int settingsServerDescriptionY;
     private int profilesListY;
@@ -593,22 +591,7 @@ public final class ModuleMenuScreen extends Screen {
         increaseHudScale.setTooltip(Tooltip.create(UiTheme.text("Increase HUD scale")));
         addRenderableWidget(increaseHudScale);
         y += buttonHeight + HtrMenuSpacing.XS;
-        settingsMenuSummaryY = y + Math.max(0, (buttonHeight - this.font.lineHeight) / 2);
-        HtrIconButton decreaseMenuSize = new HtrIconButton(settingControlLeft, y, buttonHeight,
-                UiTheme.text("Decrease menu size"), IconTexture.Icon.MINUS,
-                button -> adjustMenuSetting(TansClient.preferences().menuScale(), -1));
-        positionCompactSettingButton(decreaseMenuSize, settingControlLeft, y);
-        decreaseMenuSize.setTooltip(Tooltip.create(UiTheme.text("Decrease menu size")));
-        addRenderableWidget(decreaseMenuSize);
-        addRenderableWidget(new NumericSettingBox(settingControlLeft + 28, y, 68, buttonHeight,
-                TansClient.preferences().menuScale(), false));
-        HtrIconButton increaseMenuSize = new HtrIconButton(settingControlLeft + 100, y, buttonHeight,
-                UiTheme.text("Increase menu size"), IconTexture.Icon.PLUS,
-                button -> adjustMenuSetting(TansClient.preferences().menuScale(), 1));
-        positionCompactSettingButton(increaseMenuSize, settingControlLeft + 100, y);
-        increaseMenuSize.setTooltip(Tooltip.create(UiTheme.text("Increase menu size")));
-        addRenderableWidget(increaseMenuSize);
-        y += buttonHeight + HtrMenuSpacing.XS;
+        TansClient.preferences().menuScale().setValue(1.0);
         settingsOpacitySummaryY = y + Math.max(0, (buttonHeight - this.font.lineHeight) / 2);
         HtrIconButton decreaseMenuOpacity = new HtrIconButton(settingControlLeft, y, buttonHeight,
                 UiTheme.text("Decrease menu opacity"), IconTexture.Icon.MINUS,
@@ -994,10 +977,6 @@ public final class ModuleMenuScreen extends Screen {
                 mappedMouseY,
                 delta
         );
-        if (searchBox != null && searchBox.visible) {
-            IconTexture.drawIcon(graphics, IconTexture.Icon.SEARCH,
-                    searchBox.getX() - 7, searchBox.getY() + searchBox.getHeight() / 2, 10);
-        }
         if (profileDropdownOpen) {
             renderProfileDropdown(graphics, mappedMouseX, mappedMouseY);
         }
@@ -1137,13 +1116,9 @@ public final class ModuleMenuScreen extends Screen {
             int iconCenterY = cardTop + cardPadding + iconSize / 2;
             IconTexture.drawModule(graphics, module.id(), left + cardWidth / 2, iconCenterY, iconSize);
             int titleY = cardTop + cardPadding + iconSize + textGap;
-            int nameBarTop = cardTop + cardHeight - 48;
-            UiShape.rounded(graphics, left + 6, nameBarTop,
-                    left + cardWidth - 6, cardTop + cardHeight - 28,
-                    UiTheme.withAlpha(UiTheme.ACCENT, 61), UiTheme.RADIUS_SMALL);
             graphics.drawCenteredString(this.font, UiTheme.text(cardTitles.getOrDefault(
                             module, moduleTitles.getOrDefault(module, module.name()))),
-                    left + cardWidth / 2, nameBarTop + 4, UiTheme.TEXT);
+                    left + cardWidth / 2, titleY, UiTheme.TEXT);
             if (module.isNew()) {
                 UiShape.rounded(graphics, left + cardWidth - cardPadding - 36, cardTop + cardPadding,
                         left + cardWidth - cardPadding, cardTop + cardPadding + 14,
@@ -1151,18 +1126,6 @@ public final class ModuleMenuScreen extends Screen {
                 UiText.drawTrackedCentered(graphics, this.font, "NEW",
                         left + cardWidth - cardPadding - 18, cardTop + cardPadding + 3,
                         UiTheme.ACCENT, 0);
-            }
-            int descriptionY = titleY + this.font.lineHeight + textGap;
-            List<String> descriptionLines = cardDescriptionLines.getOrDefault(module, List.of());
-            int descriptionLineHeight = Math.max(11, this.font.lineHeight + 2);
-            for (int line = 0; line < descriptionLines.size(); line++) {
-                int lineY = descriptionY + line * descriptionLineHeight;
-                if (lineY + descriptionLineHeight > nameBarTop - 4) {
-                    break;
-                }
-                graphics.drawCenteredString(this.font, UiTheme.text(descriptionLines.get(line)),
-                        left + cardWidth / 2, lineY,
-                        UiTheme.TEXT_SECONDARY);
             }
         }
 
@@ -1286,8 +1249,6 @@ public final class ModuleMenuScreen extends Screen {
                 "The menu key can also be changed from Minecraft's Controls screen.", settingsIntroY);
         graphics.drawString(this.font, UiTheme.text("HUD scale"),
                 contentLeft, settingsScaleLabelY - tabContentScroll, UiTheme.TEXT_SECONDARY);
-        graphics.drawString(this.font, UiTheme.text("Menu size"),
-                contentLeft, settingsMenuSummaryY - tabContentScroll, UiTheme.TEXT_SECONDARY);
         graphics.drawString(this.font, UiTheme.text("Menu opacity"),
                 contentLeft, settingsOpacitySummaryY - tabContentScroll, UiTheme.TEXT_SECONDARY);
         drawTabParagraph(graphics,
@@ -1644,7 +1605,7 @@ public final class ModuleMenuScreen extends Screen {
             widgets.status.setHeight(controlHeight);
             widgets.status.visible = true;
             widgets.gear.visible = true;
-            widgets.favorite.visible = true;
+            widgets.favorite.visible = module.isFavorite() || cardHoverStrength[index] > 0.05F;
             widgets.status.active = !module.isLocked();
             widgets.gear.active = !module.isLocked();
             widgets.favorite.active = true;
@@ -1879,6 +1840,11 @@ public final class ModuleMenuScreen extends Screen {
         @Override
         public boolean isSelected() {
             return selected.getAsBoolean();
+        }
+
+        @Override
+        public int buttonFillColor() {
+            return isSelected() ? UiTheme.CARD_HOVER : UiTheme.SIDEBAR;
         }
 
     }
