@@ -58,7 +58,7 @@ class ModuleRegistryLayoutTest {
     void menuDestinationsAndKeystrokesOptionsAreVersionStable() {
         assertEquals(Set.of(
                 "MODS", "SETTINGS", "PROFILES", "THEME",
-                "WAYPOINTS", "CHANGELOG", "CREDITS"
+                "CHANGELOG", "CREDITS"
         ), Set.of(ModuleMenuScreen.Tab.values()).stream()
                 .map(Enum::name)
                 .collect(Collectors.toSet()));

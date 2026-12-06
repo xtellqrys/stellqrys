@@ -130,6 +130,13 @@ class ModuleConfigTest {
     }
 
     @Test
+    void globalHudScaleIsIndependentOfGuiScaleAndClamped() {
+        assertEquals(1.4F, HudModule.apparentScale(null, 1.4F));
+        assertEquals(0.5F, HudModule.apparentScale(null, 0.1F));
+        assertEquals(2.0F, HudModule.apparentScale(null, 3.0F));
+    }
+
+    @Test
     void savesAndRestoresClientPreferences() throws IOException {
         Path path = temporaryDirectory.resolve("preferences.json");
         ModuleManager manager = new ModuleManager();
