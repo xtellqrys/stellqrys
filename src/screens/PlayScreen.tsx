@@ -155,6 +155,38 @@ export function PlayScreen() {
   React.useEffect(() => {
     if (!isTauri()) return;
     let active = true;
+    let disposed = false;
+    void (async () => {
+      try {
+        const baseDirectory = activeProfile?.gameDir || settings.game.gameDirectory
+          || await getMinecraftDirectory();
+        const gameDir = getVersionedGameDirectory(baseDirectory, '1.21.11');
+        const quarantined = await quarantineIncompatibleBundledMods(gameDir, '1.21.11');
+        if (active && !disposed && quarantined.length > 0) {
+          addLog({
+            level: 'info',
+            message: 'Quarantined incompatible 1.21.11 bundled-mod copies',
+            context: { files: quarantined },
+          });
+        }
+      } catch (error) {
+        if (active) {
+          addLog({
+            level: 'warn',
+            message: 'Could not check incompatible bundled mods',
+            context: { error: error instanceof Error ? error.message : String(error) },
+          });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+      disposed = true;
+    };
+  }, [activeProfile?.gameDir, settings.game.gameDirectory, addLog]);
+  React.useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
     void getMinecraftReleaseArt()
       .then((url) => {
         if (active) setReleaseArtUrl(url);
