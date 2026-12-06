@@ -336,6 +336,15 @@ export function OnboardingOverlay() {
                   </span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${isVersionPickerOpen ? 'rotate-180' : ''}`} />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectFabricVersion('1.21.11')}
+                  className="mt-2 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-small hover:bg-surface-elevated"
+                >
+                  <span className="font-mono">Minecraft 1.21.11 · Fabric Loader 0.20.1</span>
+                  {getSupportedHtrVersion(selectedVersionId || '')?.minecraftVersion === '1.21.11'
+                    && <CheckCircle className="h-4 w-4 text-primary" />}
+                </button>
 
                 <AnchoredPopover
                   id="onboarding-version-popover"
