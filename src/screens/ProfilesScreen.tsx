@@ -565,24 +565,6 @@ export function ProfilesScreen() {
                 </div>
               </section>
 
-              <section className="space-y-2 rounded-lg border border-border p-4" aria-labelledby="profile-mod-menu-heading">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 id="profile-mod-menu-heading" className="font-medium">Mod Menu</h3>
-                    <p className="mt-1 text-caption text-text-muted">
-                      Optional external Mod Menu integration for Minecraft 1.21.11. Off uses the built-in HTR Mods screen.
-                    </p>
-                  </div>
-                  <label className="flex shrink-0 items-center gap-2 text-caption">
-                    <input
-                      type="checkbox"
-                      checked={formData.modMenu}
-                      onChange={(event) => setFormData({ ...formData, modMenu: event.target.checked })}
-                    />
-                    Enable
-                  </label>
-                </div>
-              </section>
 
               <div className="space-y-2">
                 <p className="label">Resolution (optional)</p>

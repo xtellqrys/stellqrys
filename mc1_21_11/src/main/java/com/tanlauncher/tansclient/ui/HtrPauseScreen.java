@@ -54,7 +54,7 @@ public final class HtrPauseScreen extends Screen {
                 .bounds(left, menuTop + (buttonHeight + menuGap) * 3, halfWidth, buttonHeight).build());
         addRenderableWidget(Button.builder(UiTheme.text("HTR Client"), button ->
                 client.setScreen(new ModuleMenuScreen(
-                        this, TansClient.modules(), TansClient::saveModuleConfig, "htr")))
+                        this, TansClient.modules(), TansClient::saveModuleConfig, "settings")))
                 .bounds(left + halfWidth + menuGap, menuTop + (buttonHeight + menuGap) * 3,
                         halfWidth, buttonHeight).build());
         Button lanButton = Button.builder(UiTheme.text("Open to LAN"), button ->

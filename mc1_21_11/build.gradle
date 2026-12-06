@@ -6,7 +6,9 @@ import groovy.json.JsonSlurper
 import java.security.MessageDigest
 
 def bundledModsFile = file("../gradle/bundled-mods.json")
-def bundledMods = new JsonSlurper().parse(bundledModsFile).mods
+def bundledModsConfig = new JsonSlurper().parse(bundledModsFile)
+def bundledMods = bundledModsConfig.mods
+def bundledArtifacts = bundledMods + [bundledModsConfig.mod_menu]
 
 version = "${project.mod_version}+mc${project.minecraft_1_21_11}"
 group = project.maven_group
@@ -30,6 +32,10 @@ sourceSets {
                 "modules/utility/WaypointModule.java",
                 "modules/visual/CursorScrollModule.java",
                 "ui/BackgroundManager.java",
+                "ui/BackgroundEditorScreen.java",
+                "ui/HtrOptionsScreen.java",
+                "ui/UiPreferencesScreen.java",
+                "ui/ThemeEditorScreen.java",
                 "ui/InstalledModsScreen.java",
                 "ui/KeybindManagerScreen.java",
                 "hud/HudEditorScreen.java",
@@ -46,6 +52,15 @@ sourceSets {
         tasks.register("syncOverlaySources", Sync) {
             from("../spotify-overlay/src/main/java")
             exclude optimizedOverrides
+            exclude(
+                    "com/tanlauncher/tansclient/mixin/MenuScreenRouterMixin.java",
+                    "com/tanlauncher/tansclient/mixin/OptionsScreenMixin.java",
+                    "com/tanlauncher/tansclient/mixin/GuiTextPreferencesMixin.java",
+                    "com/tanlauncher/tansclient/mixin/TextFieldThemeMixin.java",
+                    "com/tanlauncher/tansclient/mixin/LoadingOverlayMixin.java",
+                    "com/tanlauncher/tansclient/mixin/LoadingTransientScreenMixin.java",
+                    "com/tanlauncher/tansclient/mixin/ScreenThemeMixin.java"
+            )
             into(overlaySourcesDirectory)
         }
         java.srcDirs = ["src/main/java", overlaySourcesDirectory]
@@ -94,13 +109,13 @@ tasks.test {
 
 tasks.register("downloadBundledMods") {
     inputs.file(bundledModsFile)
-    outputs.files(bundledMods.collect { mod ->
+    outputs.files(bundledArtifacts.collect { mod ->
         layout.buildDirectory.file("bundled-mods/${mod.filename}")
     })
     doLast {
         def outputDirectory = layout.buildDirectory.dir("bundled-mods").get().asFile
         outputDirectory.mkdirs()
-        bundledMods.each { mod ->
+        bundledArtifacts.each { mod ->
             def outputFile = new File(outputDirectory, mod.filename as String)
             if (!outputFile.isFile()) {
                 new URI(mod.url as String).toURL().withInputStream { input ->
@@ -115,7 +130,7 @@ tasks.register("verifyBundledModHashes") {
     inputs.file(bundledModsFile)
     dependsOn("downloadBundledMods")
     doLast {
-        bundledMods.each { mod ->
+        bundledArtifacts.each { mod ->
             def artifact = layout.buildDirectory.file("bundled-mods/${mod.filename}").get().asFile
             if (!artifact.isFile()) {
                 throw new GradleException("Could not download bundled mod ${mod.name}")

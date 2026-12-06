@@ -57,7 +57,7 @@ public final class HtrTitleScreen extends Screen {
         addRenderableWidget(new HtrMenuButton(iconLeft, iconY, iconSize, iconSize,
                 UiTheme.text("HTR Client"), IconTexture.Icon.GEAR, true,
                 button -> client.setScreen(new ModuleMenuScreen(
-                        this, TansClient.modules(), TansClient::saveModuleConfig, "htr"))));
+                        this, TansClient.modules(), TansClient::saveModuleConfig, "settings"))));
         addRenderableWidget(new HtrMenuButton(iconLeft + iconSize + iconGap, iconY, iconSize, iconSize,
                 UiTheme.text("Mods"), IconTexture.Icon.MODULES, true,
                 button -> client.setScreen(new ModuleMenuScreen(
@@ -71,7 +71,7 @@ public final class HtrTitleScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        BackgroundManager.renderTitleBackground(graphics, this.width, this.height);
+        UiScreenTheme.applyBackground(graphics);
     }
 
     @Override

@@ -1,4 +1,14 @@
 {
+  "mod_menu": {
+    "key": "modmenu",
+    "slug": "modmenu",
+    "name": "Mod Menu",
+    "versionId": "cLkYaVuL",
+    "filename": "modmenu-17.0.1.jar",
+    "url": "https://cdn.modrinth.com/data/mOgUt4GM/versions/cLkYaVuL/modmenu-17.0.1.jar",
+    "sha512": "cb68cc39c8da66d05a1d2054a0e7b62144881e0cdb5fd681bc4f337b1313fafac394246f4e0aa0c4b6343db9e9750250a00c1bb72689b762da685ce1ccfee51f",
+    "license": "MIT"
+  },
   "mods": [
     {
       "key": "ferrite-core",

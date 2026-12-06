@@ -14,6 +14,7 @@ These projects remain the property of their respective authors. Their licenses a
 | FastQuit | contaria | MIT | `ip2tVKLp` | https://modrinth.com/mod/fastquit |
 | Fast IP Ping | Fallen-Breath | LGPL-3.0-only | `d92wadxK` | https://modrinth.com/mod/fast-ip-ping |
 | Krypton | astei | LGPL-3.0-only | `O9LmWYR7` | https://modrinth.com/mod/krypton |
+| Mod Menu | TerraformersMC | MIT | 17.0.1 (`cLkYaVuL`) | https://modrinth.com/mod/modmenu |
 
 ## MIT License
 

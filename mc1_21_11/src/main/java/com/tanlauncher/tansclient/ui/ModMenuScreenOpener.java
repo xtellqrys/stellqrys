@@ -18,7 +18,8 @@ public final class ModMenuScreenOpener {
     public static void open(Screen parent) {
         Minecraft client = Minecraft.getInstance();
         if (!FabricLoader.getInstance().isModLoaded("modmenu")) {
-            client.setScreen(new InstalledModsScreen(parent));
+            client.gui.setOverlayMessage(net.minecraft.network.chat.Component.literal(
+                    "Mod Menu is missing. Reinstall or update HTR Client."), false);
             return;
         }
 
@@ -31,8 +32,9 @@ public final class ModMenuScreenOpener {
             }
             client.setScreen(modMenuScreen);
         } catch (ReflectiveOperationException | RuntimeException error) {
-            LOGGER.warn("Could not open Mod Menu; opening the built-in HTR Mods screen.", error);
-            client.setScreen(new InstalledModsScreen(parent));
+            LOGGER.error("Could not open bundled Mod Menu.", error);
+            client.gui.setOverlayMessage(net.minecraft.network.chat.Component.literal(
+                    "Could not open Mod Menu. Reinstall or update HTR Client."), false);
         }
     }
 }

@@ -303,7 +303,7 @@ async fn launch_game(
     htr_theme: htr_client::HtrThemeConfig,
     apply_launcher_theme: bool,
     offline_skin_variant: Option<String>,
-    mod_menu: bool,
+    _mod_menu: bool,
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
@@ -438,16 +438,6 @@ async fn launch_game(
             fabric::install_api(&game_dir, htr_version.minecraft_version)?;
             if launch_cancelled.load(Ordering::SeqCst) {
                 return Err("Launch cancelled.".into());
-            }
-            if mod_menu {
-                report_progress("Resolving Mod Menu", 5);
-                fabric::install_mod_menu(
-                    &game_dir,
-                    htr_version.minecraft_version,
-                    &htr_version.loader_version,
-                )?;
-            } else {
-                fabric::remove_mod_menu(&game_dir)?;
             }
             if launch_cancelled.load(Ordering::SeqCst) {
                 return Err("Launch cancelled.".into());
