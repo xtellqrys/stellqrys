@@ -186,6 +186,8 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "BadOptimizations (ISC), Language Reload (MIT), FastQuit (MIT), Fast IP Ping (LGPL-3.0), Krypton (LGPL-3.0)", 270);
         drawTabParagraph(graphics,
+                "Mod Menu (MIT) - TerraformersMC", 294);
+        drawTabParagraph(graphics,
                 "License notices and project links are in THIRD_PARTY_LICENSES.md.", 300);
     }
 
@@ -1316,6 +1318,18 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "Enabled by default; blocks optional features that may conflict with server rules.",
                 settingsServerDescriptionY);
+        int bundledY = settingsServerDescriptionY - tabContentScroll + 42;
+        drawTabHeading(graphics, "BUNDLED PERFORMANCE MODS", bundledY);
+        for (BundledPerformanceMods.Entry entry : BundledPerformanceMods.list()) {
+            bundledY += 18;
+            graphics.drawString(this.font,
+                    UiTheme.text(entry.name() + " " + entry.version() + " - " + entry.category()),
+                    contentLeft, bundledY, UiTheme.TEXT_SECONDARY);
+            graphics.drawString(this.font,
+                    UiTheme.text(entry.loaded() ? "Loaded" : "Failed"),
+                    this.width - 80, bundledY,
+                    entry.loaded() ? UiTheme.ACCENT : UiTheme.DANGER);
+        }
     }
 
     private void renderWaypoints(GuiGraphics graphics) {

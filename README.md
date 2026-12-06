@@ -22,11 +22,11 @@ window handling, and presentation.
 - Launch Minecraft with Microsoft or offline accounts and configurable profiles.
 - Manage game versions, Java settings, memory, and JVM arguments.
 - Browse and manage mods and resource packs.
-- Choose a verified Minecraft 1.21.11 Fabric Performance Pack preset or custom mod selection.
+- Choose optional standalone extras for Minecraft 1.21.11 Fabric; bundled optimizations need no presets or toggles.
 - Save server bookmarks and join a selected server when launching.
 - Use the bundled HTR Client for Minecraft 1.21.11 with Fabric.
 - Customize themes and launcher appearance.
-- HTR Client Jar-in-Jar includes the verified 1.21.11 performance mods.
+- HTR Client Jar-in-Jar includes verified 1.21.11 performance mods and Mod Menu.
 - View news, skin previews, and live launch logs.
 
 ## Configuration and secrets
@@ -79,5 +79,5 @@ machine-ID algorithm.
 
 No root project license is currently declared. Add one before redistributing the project.
 The repository does not copy OneLauncher code; that project was used only as an architectural
-reference. Redistributed Minecraft performance mods are downloaded from Modrinth at install
-time and are not bundled.
+reference. The verified 1.21.11 performance mods and Mod Menu are bundled inside HTR Client
+from exact Modrinth releases and SHA-512-pinned build downloads; no mod JAR is committed.

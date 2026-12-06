@@ -19,6 +19,7 @@ Redistribution status is conservative: unclear or source-unavailable licenses ar
 | FastQuit | MIT | `ip2tVKLp` | 61,123 bytes | Bundled | Clear license; requires Cloth Config and Fabric API |
 | Fast IP Ping | LGPL-3.0-only | `d92wadxK` | 10203 bytes | Bundled | Clear license |
 | Krypton | LGPL-3.0-only | `O9LmWYR7` | 270,195 bytes | Bundled | Clear license |
+| Mod Menu | MIT | `cLkYaVuL` | 960,882 bytes | Bundled infrastructure | MIT license; required for the Mods entry point |
 | Sodium | Polyform Shield 1.0.0 | Exact build exists | - | Optional / unclear | Redistribution terms require repository/license review |
 | Iris | LGPL-3.0-only | `ka9PDlsN` | 2,807,718 bytes | Optional | Depends on rendering setup and Sodium licensing |
 | Entity Culling | tr7zw Protective License | Exact build exists | - | Optional / unclear | Protective license redistribution terms unclear |

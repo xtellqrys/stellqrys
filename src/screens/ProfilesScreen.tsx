@@ -30,6 +30,7 @@ import {
   getExtraPerformanceModSettings,
   EXTRA_PERFORMANCE_MODS,
 } from '../lib/performancePack';
+import { BUNDLED_PERFORMANCE_MODS } from '../lib/bundledMods';
 
 type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
 
@@ -67,6 +68,9 @@ export function ProfilesScreen() {
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
   const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
+  const [showBundledNotice, setShowBundledNotice] = useState(
+    () => localStorage.getItem('htr.bundled-mods-banner-dismissed') !== '1',
+  );
   const resolveProfileGameDirectory = async (profile: GameProfile): Promise<string> => {
     const baseDirectory = profile.gameDir.trim()
       || settings.game.gameDirectory
@@ -458,6 +462,24 @@ export function ProfilesScreen() {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="min-h-0 overflow-y-auto p-5 space-y-4">
+              {showBundledNotice && (
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3">
+                  <p className="text-small">
+                    HTR Client includes {BUNDLED_PERFORMANCE_MODS.length} performance mods, built in.
+                    <span className="block text-caption text-text-muted">See what's included below.</span>
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0"
+                    onClick={() => {
+                      localStorage.setItem('htr.bundled-mods-banner-dismissed', '1');
+                      setShowBundledNotice(false);
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="space-y-2">
                 <label htmlFor="profile-name" className="label">Profile name</label>
                 <input
@@ -520,6 +542,25 @@ export function ProfilesScreen() {
                   className="input font-mono text-small"
                 />
               </div>
+
+              <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-bundled-mods-heading">
+                <div>
+                  <h3 id="profile-bundled-mods-heading" className="font-medium">
+                    Included with HTR Client ({BUNDLED_PERFORMANCE_MODS.length} performance mods)
+                  </h3>
+                  <p className="mt-1 text-caption text-text-muted">
+                    These mods are inside HTR Client, update with it, and need no separate installation.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {BUNDLED_PERFORMANCE_MODS.map((mod) => (
+                    <div key={mod.key} className="flex items-center justify-between gap-3 rounded-md bg-surface-elevated p-2 text-small">
+                      <span className="font-medium">{mod.name}</span>
+                      <span className="badge-primary shrink-0">Bundled</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
               <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="profile-extra-mods-heading">
                 <div className="flex items-start justify-between gap-4">
