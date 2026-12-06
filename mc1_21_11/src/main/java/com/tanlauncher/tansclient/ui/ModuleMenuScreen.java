@@ -407,44 +407,22 @@ public final class ModuleMenuScreen extends Screen {
         int toolbarY = Minecraft.getInstance().player != null ? 68 : 42;
         int sortWidth = Math.min(92, Math.max(40, contentWidth / 8));
         String[] filters = ClientMenuPhase3.MODULE_FILTER_LABELS.toArray(String[]::new);
-        boolean compact = contentWidth < 620;
         int filterGap = HtrMenuSpacing.XS;
         int[] widths = filterWidths(filters, contentWidth < 360 ? HtrMenuSpacing.XS : HtrMenuSpacing.SM);
         int filterWidth = sum(widths) + filterGap * (filters.length - 1);
         int toolbarGap = HtrMenuSpacing.XS;
-        int minimumSearchWidth = 88;
-        if (filterWidth + sortWidth + toolbarGap * 2 + minimumSearchWidth <= contentWidth) {
-            int searchWidth = Math.max(40,
-                    contentWidth - filterWidth - sortWidth - toolbarGap * 2);
-            int filterX = contentLeft;
-            for (int index = 0; index < filters.length; index++) {
-                addFilterButton(filters[index], filterX, toolbarY, widths[index]);
-                filterX += widths[index] + filterGap;
+        int filterX = contentLeft;
+        int availableFilterWidth = Math.max(1, contentWidth - sortWidth - toolbarGap);
+        for (int index = 0; index < filters.length; index++) {
+            int width = Math.min(widths[index], availableFilterWidth);
+            if (filterX + width > contentLeft + availableFilterWidth) {
+                break;
             }
-            int searchX = contentLeft + filterWidth + toolbarGap;
-            searchBox = createSearchBox(searchX, toolbarY, searchWidth, searchText);
-            addRenderableWidget(searchBox);
-            addSortButton(searchX + searchWidth + toolbarGap, toolbarY, sortWidth, compact);
-            moduleControlsBottom = toolbarY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
-        } else {
-            int split = (filters.length + 1) / 2;
-            int chipRows = 0;
-            for (int start = 0; start < filters.length; start += split) {
-                int x = contentLeft;
-                int row = start / split;
-                for (int index = start; index < Math.min(filters.length, start + split); index++) {
-                    addFilterButton(filters[index], x, toolbarY + row * 20, widths[index]);
-                    x += widths[index] + filterGap;
-                }
-                chipRows++;
-            }
-            int searchY = toolbarY + chipRows * 20;
-            int searchWidth = Math.max(40, contentWidth - sortWidth - toolbarGap);
-            searchBox = createSearchBox(contentLeft, searchY, searchWidth, searchText);
-            addRenderableWidget(searchBox);
-            addSortButton(contentLeft + searchWidth + toolbarGap, searchY, sortWidth, compact);
-            moduleControlsBottom = searchY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
+            addFilterButton(filters[index], filterX, toolbarY, width);
+            filterX += width + filterGap;
         }
+        addSortButton(contentLeft + availableFilterWidth + toolbarGap, toolbarY, sortWidth, contentWidth < 620);
+        moduleControlsBottom = toolbarY + UiTheme.SMALL_CONTROL_HEIGHT + HtrMenuSpacing.SM;
 
         cardWidgets.clear();
         visibleCardWidgets.clear();
@@ -978,7 +956,6 @@ public final class ModuleMenuScreen extends Screen {
         UiShape.rounded(graphics, 5, 5, panelRight - 1, 36,
                 MenuScale.withAlpha(UiTheme.HEADER, panelAlpha / 255.0), UiMetrics.RADIUS_SMALL + 1);
         graphics.fill(5, 35, panelRight - 1, 36, UiTheme.ACCENT);
-        IconTexture.drawIcon(graphics, IconTexture.Icon.MODULES, 72, 20, 16);
         UiText.drawTracked(graphics, this.font, tabDisplayTitle(selectedTab, 120).toUpperCase(Locale.ROOT),
                 92, 12, UiTheme.TEXT, 1);
 
@@ -1282,8 +1259,6 @@ public final class ModuleMenuScreen extends Screen {
         UiShape.rounded(graphics, sidebarLeft, 36, sidebarRight, this.height - 4,
                 MenuScale.withAlpha(UiTheme.SIDEBAR, alpha / 255.0), 6);
         graphics.fill(sidebarRight - 1, 36, sidebarRight, this.height - 4, UiTheme.BORDER);
-        graphics.drawString(this.font, UiTheme.text("EDIT HUD"),
-                sidebarLeft + 8, 64, UiTheme.TEXT_MUTED, false);
         graphics.drawString(this.font, UiTheme.text("MODS & OPTIONS"),
                 sidebarLeft + 8, 84, UiTheme.TEXT_MUTED, false);
         graphics.drawString(this.font, UiTheme.text("PERSONALIZATION"),
@@ -1657,16 +1632,15 @@ public final class ModuleMenuScreen extends Screen {
             int padding = cardHorizontalPadding(cardWidth);
             int controlHeight = cardButtonHeight();
             int controlGap = HtrMenuSpacing.SM;
-            int controlWidth = Math.max(1, (cardWidth - padding * 2 - controlGap) / 2);
             widgets.favorite.setPosition(left + padding, cardTop + padding);
             widgets.favorite.setWidth(18);
             widgets.favorite.setHeight(18);
             int controlY = cardTop + cardHeight - padding - controlHeight;
-            widgets.gear.setPosition(left + padding + controlWidth + controlGap, controlY);
-            widgets.gear.setWidth(controlWidth);
+            widgets.gear.setPosition(left + cardWidth - padding - controlHeight, controlY);
+            widgets.gear.setWidth(controlHeight);
             widgets.gear.setHeight(controlHeight);
             widgets.status.setPosition(left + padding, controlY);
-            widgets.status.setWidth(controlWidth);
+            widgets.status.setWidth(Math.min(64, Math.max(48, cardWidth / 3)));
             widgets.status.setHeight(controlHeight);
             widgets.status.visible = true;
             widgets.gear.visible = true;

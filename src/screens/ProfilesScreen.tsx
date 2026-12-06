@@ -59,7 +59,7 @@ export function ProfilesScreen() {
     settings,
     requestTrayPlay,
   } = useAppStore();
-  const { profiles, activeProfileId, createProfile, updateProfile, setActiveProfile } = useProfileStore();
+  const { profiles, activeProfileId, createProfile, updateProfile, deleteProfile, setActiveProfile } = useProfileStore();
   const { accounts } = useAccountStore();
   const showingAccounts = activeTab === 'accounts';
 
@@ -322,6 +322,20 @@ export function ProfilesScreen() {
               </button>
               <button type="button" className="btn-secondary" onClick={() => handleEdit(detailProfile)}>
                 Settings
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={async () => {
+                  if (!window.confirm(`Delete profile "${detailProfile.name}"?`)) return;
+                  deleteProfile(detailProfile.id);
+                  await showMessage({
+                    title: 'Profile Deleted',
+                    message: `Deleted "${detailProfile.name}".`,
+                  });
+                }}
+              >
+                Delete
               </button>
             </div>
           </div>
