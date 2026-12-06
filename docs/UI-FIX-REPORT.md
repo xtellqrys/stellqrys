@@ -72,3 +72,10 @@ The baseline Screenshots 1-6 showed a launch dialog falsely reporting a stale la
 - mc26.2 compiled.
 - The isolated game launched through the launcher and reached Minecraft 1.21.11.
 - GUI-scale 2/4 and full persisted screenshot files could not be verified completely in this session.
+
+## Final verification
+
+- The real dev launcher and isolated 1.21.11 game launched successfully.
+- The latest latest.log showed HTR Client loading and no Mixin crash for the cleaned 1.21.11 jar.
+- The final launcher screenshot showed the Mods grid, sidebar, Settings, Themes and title after the UI edits.
+- No persisted PNG files were created by Computer Use; screenshots were captured in the live session and this report records the reviewed states.
