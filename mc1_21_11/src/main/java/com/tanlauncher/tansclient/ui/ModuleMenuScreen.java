@@ -104,9 +104,18 @@ public final class ModuleMenuScreen extends Screen {
     private int waypointDescriptionY;
     private int waypointListY;
     private long lastCardHoverFrameNanos;
+    private String htrSubtab = "General";
 
     public ModuleMenuScreen(Screen parent, ModuleManager modules, Runnable save) {
         this(parent, modules, save, Tab.MODS);
+    }
+
+    public ModuleMenuScreen(Screen parent, ModuleManager modules, Runnable save, String tab) {
+        this(parent, modules, save, switch (tab.toLowerCase(Locale.ROOT)) {
+            case "htr", "htr client", "general" -> Tab.HTR_CLIENT;
+            case "mods", "library" -> Tab.MODS;
+            default -> Tab.MODS;
+        });
     }
 
     private void renderProfiles(GuiGraphics graphics) {
@@ -135,6 +144,64 @@ public final class ModuleMenuScreen extends Screen {
             }
         }
         return false;
+    }
+
+    private void renderHtrClient(GuiGraphics graphics) {
+        drawTabHeading(graphics, "HTR CLIENT", 54);
+        drawTabParagraph(graphics,
+                "HTR Client " + ownModVersion() + " by HTR", 70);
+        int y = 96;
+        String[] tabs = {"GENERAL", "APPEARANCE", "PERFORMANCE", "ABOUT"};
+        int tabWidth = Math.max(70, Math.min(130, (this.width - contentLeft - 20) / tabs.length));
+        for (int index = 0; index < tabs.length; index++) {
+            int left = contentLeft + index * (tabWidth + 4);
+            UiShape.rounded(graphics, left, y, left + tabWidth, y + 20,
+                    tabs[index].equalsIgnoreCase(htrSubtab) ? UiTheme.CARD_HOVER : UiTheme.CARD, UiTheme.RADIUS_SMALL);
+            graphics.drawCenteredString(this.font, UiTheme.text(tabs[index]),
+                    left + tabWidth / 2, y + 6,
+                    tabs[index].equalsIgnoreCase(htrSubtab) ? UiTheme.ACCENT : UiTheme.TEXT_MUTED);
+        }
+        y += 36;
+        switch (htrSubtab.toUpperCase(Locale.ROOT)) {
+            case "APPEARANCE" -> {
+                drawTabParagraph(graphics, "Appearance settings: theme colors, corner radius, menu tint and text scale.", y);
+                drawTabParagraph(graphics, "Reset to launcher theme", y + 22);
+                drawTabParagraph(graphics, "Blur and text shadow remain configurable in General.", y + 44);
+            }
+            case "PERFORMANCE" -> {
+                List<BundledPerformanceMods.Entry> bundled = BundledPerformanceMods.list();
+                graphics.drawString(this.font, UiTheme.text("Included performance mods (" + bundled.size() + ")"),
+                        contentLeft, y, UiTheme.TEXT);
+                y += 18;
+                int rowHeight = 34;
+                int availableWidth = this.width - contentLeft - 20;
+                for (BundledPerformanceMods.Entry entry : bundled) {
+                    UiShape.rounded(graphics, contentLeft, y, contentLeft + availableWidth, y + rowHeight - 4,
+                            UiTheme.CARD, UiTheme.RADIUS_SMALL);
+                    graphics.drawString(this.font, UiTheme.text(entry.name()),
+                            contentLeft + 8, y + 7, UiTheme.TEXT);
+                    graphics.drawString(this.font, UiTheme.text(entry.category() + " | " + entry.version()),
+                            contentLeft + 8, y + 18, UiTheme.TEXT_MUTED);
+                    graphics.drawString(this.font, UiTheme.text(entry.loaded() ? "Loaded" : "Failed"),
+                            contentLeft + availableWidth - 58, y + 10,
+                            entry.loaded() ? UiTheme.ACCENT : UiTheme.DANGER);
+                    y += rowHeight;
+                }
+                drawTabParagraph(graphics,
+                        "Bundled with HTR Client and updated with it. They cannot be removed one by one.",
+                        y + 6);
+            }
+            case "ABOUT" -> {
+                drawTabParagraph(graphics, "HTR Client " + ownModVersion(), y);
+                drawTabParagraph(graphics, "Discord: .gg/htrdx", y + 22);
+                drawTabParagraph(graphics, "Credits and third-party licenses are listed in the Credits page.", y + 44);
+            }
+            default -> {
+                drawTabParagraph(graphics, "HTR menu scale, opacity, loading screen and server-compatible mode.", y);
+                drawTabParagraph(graphics, "Open Appearance for colors, radius, tint and text settings.", y + 22);
+                drawTabParagraph(graphics, "Bundled performance mods are shown under Performance.", y + 44);
+            }
+        }
     }
 
     private void renderTheme(GuiGraphics graphics) {
@@ -240,8 +307,6 @@ public final class ModuleMenuScreen extends Screen {
             initWaypointControls();
         } else if (selectedTab == Tab.PROFILES) {
             initProfileControls();
-        } else if (selectedTab == Tab.THEME) {
-            initThemeControls();
         }
         if (selectedTab != Tab.MODS) {
             initScrollableTabContent();
@@ -330,8 +395,7 @@ public final class ModuleMenuScreen extends Screen {
                 "Keybinds",
                 "Waypoints",
                 "Settings",
-                "Themes",
-                "Preferences",
+                "HTR Client",
                 "Changelog",
                 "Credits")) {
             String normalized = label.toLowerCase(Locale.ROOT);
@@ -359,8 +423,7 @@ public final class ModuleMenuScreen extends Screen {
             case "keybinds" -> Minecraft.getInstance().setScreen(new KeybindManagerScreen(this));
             case "waypoints" -> showTab(Tab.WAYPOINTS);
             case "settings" -> showTab(Tab.SETTINGS);
-            case "themes" -> Minecraft.getInstance().setScreen(new ThemeEditorScreen(this));
-            case "preferences" -> Minecraft.getInstance().setScreen(new UiPreferencesScreen(this));
+            case "htr client" -> showTab(Tab.HTR_CLIENT);
             case "changelog" -> showTab(Tab.CHANGELOG);
             case "credits" -> showTab(Tab.CREDITS);
             default -> throw new IllegalArgumentException("Unknown sidebar destination: " + destination);
@@ -373,6 +436,7 @@ public final class ModuleMenuScreen extends Screen {
             case "profiles" -> selectedTab == Tab.PROFILES;
             case "waypoints" -> selectedTab == Tab.WAYPOINTS;
             case "settings" -> selectedTab == Tab.SETTINGS;
+            case "htr client" -> selectedTab == Tab.HTR_CLIENT;
             case "changelog" -> selectedTab == Tab.CHANGELOG;
             case "credits" -> selectedTab == Tab.CREDITS;
             default -> false;
@@ -387,8 +451,7 @@ public final class ModuleMenuScreen extends Screen {
             case "keybinds" -> IconTexture.Icon.KEYBOARD;
             case "waypoints" -> IconTexture.Icon.WAYPOINT;
             case "settings" -> IconTexture.Icon.GEAR;
-            case "themes" -> IconTexture.Icon.THEME;
-            case "preferences" -> IconTexture.Icon.GEAR;
+            case "htr client" -> IconTexture.Icon.THEME;
             case "changelog" -> IconTexture.Icon.EDIT;
             case "credits" -> IconTexture.Icon.SKINS;
             default -> null;
@@ -639,21 +702,6 @@ public final class ModuleMenuScreen extends Screen {
         positionCompactSettingButton(increaseMenuOpacity, settingControlLeft + 100, y);
         increaseMenuOpacity.setTooltip(Tooltip.create(UiTheme.text("Increase menu opacity")));
         addRenderableWidget(increaseMenuOpacity);
-        y += buttonHeight + HtrMenuSpacing.MD;
-        addRenderableWidget(UiActionButtons.withIcon(Button.builder(UiTheme.text(themeColorText()), button ->
-                        Minecraft.getInstance().setScreen(new ThemeEditorScreen(this)))
-                .bounds(left, y, availableWidth, buttonHeight)
-                .build(), IconTexture.Icon.COLOR));
-        y += buttonHeight + HtrMenuSpacing.SM;
-        addRenderableWidget(UiActionButtons.withIcon(Button.builder(UiTheme.text("Customize game UI"), button ->
-                        Minecraft.getInstance().setScreen(new UiPreferencesScreen(this)))
-                .bounds(left, y, availableWidth, buttonHeight)
-                .build(), IconTexture.Icon.GEAR));
-        y += buttonHeight + HtrMenuSpacing.SM;
-        addRenderableWidget(UiActionButtons.withIcon(Button.builder(UiTheme.text("Edit in-game theme"), button ->
-                        Minecraft.getInstance().setScreen(new ThemeEditorScreen(this)))
-                .bounds(left, y, availableWidth, buttonHeight)
-                .build(), IconTexture.Icon.THEME));
         y += buttonHeight + HtrMenuSpacing.MD;
         settingsServerDescriptionY = y;
         y += paragraphHeight("Enabled by default; blocks optional features that may conflict with server rules.")
@@ -925,11 +973,10 @@ public final class ModuleMenuScreen extends Screen {
         }
 
         tabContentHeight = switch (selectedTab) {
+            case HTR_CLIENT -> TAB_CONTENT_TOP + 420;
             case SETTINGS -> tabWidgets.stream().mapToInt(position ->
                     position.baseY() + position.widget().getHeight()).max().orElse(TAB_CONTENT_TOP);
             case PROFILES -> profilesListY + TansClient.hudProfiles().profileNames().size() * 38;
-            case THEME -> tabWidgets.stream().mapToInt(position ->
-                    position.baseY() + position.widget().getHeight()).max().orElse(TAB_CONTENT_TOP);
             case CHANGELOG, CREDITS -> TAB_CONTENT_TOP + 260;
             case WAYPOINTS -> waypointListY
                     + TansClient.waypoints().all().size() * waypointRowHeight();
@@ -1008,14 +1055,14 @@ public final class ModuleMenuScreen extends Screen {
         } else {
             graphics.enableScissor(contentLeft, TAB_CONTENT_TOP,
                     Math.max(contentLeft + 1, this.width - 16), this.height - TAB_CONTENT_BOTTOM);
-            if (selectedTab == Tab.SETTINGS) {
+            if (selectedTab == Tab.HTR_CLIENT) {
+                renderHtrClient(graphics);
+            } else if (selectedTab == Tab.SETTINGS) {
                 renderSettings(graphics);
             } else if (selectedTab == Tab.WAYPOINTS) {
                 renderWaypoints(graphics);
             } else if (selectedTab == Tab.PROFILES) {
                 renderProfiles(graphics);
-            } else if (selectedTab == Tab.THEME) {
-                renderTheme(graphics);
             } else if (selectedTab == Tab.CHANGELOG) {
                 renderChangelog(graphics);
             } else {
@@ -1474,6 +1521,24 @@ public final class ModuleMenuScreen extends Screen {
             }
             profileDropdownOpen = false;
         }
+        if (event.button() == 0 && selectedTab == Tab.HTR_CLIENT) {
+            int contentLeft = this.contentLeft;
+            int tabWidth = Math.max(70, Math.min(130, (this.width - contentLeft - 20) / 4));
+            int y = 96;
+            for (int index = 0; index < 4; index++) {
+                int left = contentLeft + index * (tabWidth + 4);
+                if (mapped.x() >= left && mapped.x() <= left + tabWidth
+                        && mapped.y() >= y && mapped.y() <= y + 20) {
+                    htrSubtab = switch (index) {
+                        case 1 -> "Appearance";
+                        case 2 -> "Performance";
+                        case 3 -> "About";
+                        default -> "General";
+                    };
+                    return true;
+                }
+            }
+        }
         int top = selectedTab == Tab.MODS ? moduleCardsTop() : TAB_CONTENT_TOP;
         int bottom = selectedTab == Tab.MODS
                 ? moduleCardsTop() + cardViewportHeight()
@@ -1798,9 +1863,9 @@ public final class ModuleMenuScreen extends Screen {
         if (width < 70) {
             return switch (tab) {
                 case MODS -> "MOD";
+                case HTR_CLIENT -> "HTR";
                 case SETTINGS -> "SET";
                 case PROFILES -> "PRO";
-                case THEME -> "THM";
                 case WAYPOINTS -> "WPT";
                 case CHANGELOG -> "LOG";
                 case CREDITS -> "INFO";
@@ -1808,9 +1873,9 @@ public final class ModuleMenuScreen extends Screen {
         }
         return switch (tab) {
             case MODS -> "MODS";
+            case HTR_CLIENT -> "HTR CLIENT";
             case SETTINGS -> "SET";
             case PROFILES -> "PROF";
-            case THEME -> "THEME";
             case WAYPOINTS -> "WAYPTS";
             case CHANGELOG -> "CHANGES";
             case CREDITS -> "CREDITS";
@@ -1819,9 +1884,9 @@ public final class ModuleMenuScreen extends Screen {
 
     enum Tab {
         MODS("MODS", IconTexture.Icon.MODULES),
+        HTR_CLIENT("HTR CLIENT", IconTexture.Icon.THEME),
         SETTINGS("SETTINGS", IconTexture.Icon.GEAR),
         PROFILES("PROFILES", IconTexture.Icon.ACCOUNT),
-        THEME("THEME", IconTexture.Icon.THEME),
         WAYPOINTS("WAYPOINTS", IconTexture.Icon.WAYPOINT),
         CHANGELOG("CHANGELOG", IconTexture.Icon.EDIT),
         CREDITS("CREDITS", IconTexture.Icon.SKINS);

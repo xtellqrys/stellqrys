@@ -834,18 +834,6 @@ public final class ModuleMenuScreen extends Screen {
                 + paragraphHeight("The theme is shared by HUD profiles and saved with this Minecraft instance.")
                 + HtrMenuSpacing.MD;
         int buttonWidth = Math.max(1, Math.min(280, this.width - contentLeft - 20));
-        addRenderableWidget(Button.builder(UiTheme.text("Edit in-game theme"), button ->
-                        Minecraft.getInstance().setScreen(new ThemeEditorScreen(this)))
-                .bounds(contentLeft, y, buttonWidth,
-                        UiButtonRenderer.BUTTON_HEIGHT)
-                .build());
-        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.SM;
-        addRenderableWidget(Button.builder(UiTheme.text("Title/loading background"), button ->
-                        Minecraft.getInstance().setScreen(new BackgroundEditorScreen(this)))
-                .bounds(contentLeft, y, buttonWidth,
-                        UiButtonRenderer.BUTTON_HEIGHT)
-                .build());
-        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.SM;
         addRenderableWidget(Button.builder(UiTheme.text("Use launcher theme"), button -> {
                     try {
                         TansClient.resetThemeOverride();

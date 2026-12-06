@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -48,7 +49,7 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private static final int ROW_HEIGHT = 64;
     private static final int FOOTER_HEIGHT = 20;
     private static final Set<String> HIDDEN_IDS = Set.of(
-            "minecraft", "java", "fabricloader", "fabric-api", "tansclient"
+            "minecraft", "java", "fabricloader", "fabric-api"
     );
     private static final Set<String> BUNDLED_MOD_IDS = Set.of(
             "ferritecore",
@@ -67,7 +68,14 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     private final Screen parent;
     private final List<ModEntry> allMods;
     private final Map<String, ConfigScreenFactoryHandle> configFactories;
-    private static final Map<String, TextureInfo> ICON_TEXTURES = new HashMap<>();
+    private static final int ICON_CACHE_LIMIT = 64;
+    private static final Map<String, TextureInfo> ICON_TEXTURES =
+            new LinkedHashMap<>(ICON_CACHE_LIMIT, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, TextureInfo> eldest) {
+                    return size() > ICON_CACHE_LIMIT;
+                }
+            };
     private static final Set<String> REQUESTED_ICONS = new HashSet<>();
     private static final Set<String> FAILED_ICONS = new HashSet<>();
     private final List<ModEntry> filteredMods = new ArrayList<>();
@@ -624,6 +632,19 @@ public final class InstalledModsScreen extends MenuScaledScreen {
         }
         items.add(new DetailItem("License", null, true));
         items.add(new DetailItem(String.join(", ", metadata.getLicense()), null, false));
+        if ("tansclient".equals(metadata.getId())) {
+            java.util.List<BundledPerformanceMods.Entry> bundled = BundledPerformanceMods.list();
+            items.add(new DetailItem("Included performance mods (" + bundled.size() + ")", null, true));
+            for (BundledPerformanceMods.Entry bundledEntry : bundled) {
+                items.add(new DetailItem(bundledEntry.name() + " " + bundledEntry.version()
+                        + " — " + bundledEntry.category() + " — "
+                        + (bundledEntry.loaded() ? "Loaded" : "Failed"), null, false));
+            }
+            items.add(new DetailItem(
+                    "These are bundled with HTR Client and update with it. They cannot be removed one by one.",
+                    null,
+                    false));
+        }
         items.add(new DetailItem("Credits", null, true));
         items.add(new DetailItem("Authors: " + people(metadata.getAuthors().stream()
                 .map(person -> person.getName()).toList()), null, false));
@@ -667,9 +688,11 @@ public final class InstalledModsScreen extends MenuScaledScreen {
                     texture.width(), texture.height());
             return;
         }
-        graphics.fill(left, top, left + ICON_SIZE, top + ICON_SIZE, UiTheme.CARD);
+        graphics.fill(left, top, left + ICON_SIZE, top + ICON_SIZE, UiTheme.CARD_HOVER);
         graphics.renderOutline(left, top, ICON_SIZE, ICON_SIZE, UiTheme.BORDER);
-        graphics.drawCenteredString(this.font, Component.literal("?"),
+        String name = entry.metadata().getName();
+        String initial = name.isBlank() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
+        graphics.drawCenteredString(this.font, Component.literal(initial),
                 left + ICON_SIZE / 2, top + (ICON_SIZE - this.font.lineHeight) / 2, UiTheme.TEXT);
     }
 
@@ -1024,6 +1047,12 @@ public final class InstalledModsScreen extends MenuScaledScreen {
     @Override
     public void removed() {
         super.removed();
+        Minecraft client = Minecraft.getInstance();
+        for (TextureInfo texture : ICON_TEXTURES.values()) {
+            client.getTextureManager().release(texture.id());
+        }
+        ICON_TEXTURES.clear();
+        REQUESTED_ICONS.clear();
     }
 
     private record ModEntry(ModContainer container, ModMetadata metadata, Path iconPath) {

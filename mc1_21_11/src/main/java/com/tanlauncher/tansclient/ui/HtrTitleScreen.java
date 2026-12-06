@@ -53,17 +53,15 @@ public final class HtrTitleScreen extends Screen {
         int iconSize = 36;
         int iconGap = 12;
         int iconY = Math.max(8, this.height - 50);
-        int iconLeft = (this.width - iconSize * 3 - iconGap * 2) / 2;
+        int iconLeft = (this.width - (iconSize * 2 + iconGap)) / 2;
         addRenderableWidget(new HtrMenuButton(iconLeft, iconY, iconSize, iconSize,
-                UiTheme.text("Mods"), IconTexture.Icon.MODULES, true,
-                button -> ModMenuScreenOpener.open(this)));
-        addRenderableWidget(new HtrMenuButton(iconLeft + iconSize + iconGap, iconY, iconSize, iconSize,
-                UiTheme.text("Settings"), IconTexture.Icon.GEAR, true,
-                button -> client.setScreen(new HtrOptionsScreen(this))));
-        addRenderableWidget(new HtrMenuButton(iconLeft + (iconSize + iconGap) * 2, iconY,
-                iconSize, iconSize, UiTheme.text("HTR Client"), IconTexture.Icon.THEME, true,
+                UiTheme.text("HTR Client"), IconTexture.Icon.GEAR, true,
                 button -> client.setScreen(new ModuleMenuScreen(
-                        this, TansClient.modules(), TansClient::saveModuleConfig))));
+                        this, TansClient.modules(), TansClient::saveModuleConfig, "htr"))));
+        addRenderableWidget(new HtrMenuButton(iconLeft + iconSize + iconGap, iconY, iconSize, iconSize,
+                UiTheme.text("Mods"), IconTexture.Icon.MODULES, true,
+                button -> client.setScreen(new ModuleMenuScreen(
+                        this, TansClient.modules(), TansClient::saveModuleConfig, "mods"))));
     }
 
     private void addMenuButton(int x, int y, int width, int height, String label, Button.OnPress action) {
