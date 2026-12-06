@@ -52,5 +52,14 @@
   "key.tansclient.module_toggle.cursor-scroll": "Custom Cursor & Scroll",
   "key.tansclient.module_toggle.hitbox": "Hitbox",
   "key.tansclient.module_toggle.block-overlay": "Block Overlay",
-  "key.tansclient.module_toggle.speedometer": "Speedometer"
+  "key.tansclient.module_toggle.speedometer": "Speedometer",
+  "key.tansclient.keybinds_overlay.display": "Display Keybinds Overlay",
+  "key.tansclient.clip_recorder.save": "Save Replay Clip",
+  "key.tansclient.resource_pack_quick_switcher.open": "Open Resource Pack Switcher",
+  "key.tansclient.module_toggle.keybinds-overlay": "Keybinds Overlay",
+  "key.tansclient.module_toggle.keybinds_overlay": "Keybinds Overlay",
+  "key.tansclient.module_toggle.clip-recorder": "Clip Recorder",
+  "key.tansclient.module_toggle.clip_recorder": "Clip Recorder",
+  "key.tansclient.module_toggle.resource-pack-quick-switcher": "Resource Pack Quick Switcher",
+  "key.tansclient.module_toggle.resource_pack_quick_switcher": "Resource Pack Quick Switcher"
 }

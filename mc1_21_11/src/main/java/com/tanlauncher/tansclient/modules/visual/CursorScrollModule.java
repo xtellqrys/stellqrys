@@ -51,6 +51,10 @@ public final class CursorScrollModule extends Module {
 
     public void tick(Minecraft client) {
         long window = client.getWindow().handle();
+        if (client.screen == null && GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE
+                && !client.mouseHandler.isMouseGrabbed()) {
+            client.mouseHandler.grabMouse();
+        }
         int desiredMode = isEnabled() && client.screen != null
                 ? GLFW.GLFW_CURSOR_HIDDEN
                 : client.mouseHandler.isMouseGrabbed()
@@ -61,9 +65,21 @@ public final class CursorScrollModule extends Module {
         }
     }
 
+    public static void enforceGameMouse(Minecraft client) {
+        if (client.screen != null) {
+            return;
+        }
+        long window = client.getWindow().handle();
+        if (GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE
+                && !client.mouseHandler.isMouseGrabbed()) {
+            client.mouseHandler.grabMouse();
+        }
+    }
+
     @Override
     protected void onDisable() {
         Minecraft client = Minecraft.getInstance();
+        enforceGameMouse(client);
         int desiredMode = client.mouseHandler.isMouseGrabbed()
                 ? GLFW.GLFW_CURSOR_DISABLED
                 : GLFW.GLFW_CURSOR_NORMAL;

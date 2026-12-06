@@ -191,6 +191,7 @@ public final class TansClient implements ClientModInitializer {
             LOGGER.error("Could not load HTR Client Mod keybind configuration.", error);
         }
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            CursorScrollModule.enforceGameMouse(client);
             if ((cpsModule != null && cpsModule.isEnabled())
                     || (keyStrokesModule != null && keyStrokesModule.isEnabled())) {
                 INPUT.tick(client);

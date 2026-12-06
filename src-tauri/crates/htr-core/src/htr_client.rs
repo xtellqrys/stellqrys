@@ -9,8 +9,8 @@ use std::{
 };
 
 pub const TAN_CLIENT_FILE_NAME: &str = "tansclient-0.1.0+mc1.21.11.jar";
-const TAN_CLIENT_SHA1: &str = "3034b1528085999cec27a7992007881f2f10f090";
-const TAN_CLIENT_SIZE: u64 = 5490009;
+const TAN_CLIENT_SHA1: &str = "93df392ea8c985d775bbb38da44c8234d0d0a3f9";
+const TAN_CLIENT_SIZE: u64 = 5530513;
 const LEGACY_OVERLAY_FILE_NAME: &str = "tans-spotify-overlay-1.0.0.jar";
 const TAN_CLIENT_JAR: &[u8] = include_bytes!("../../../resources/tansclient-0.1.0+mc1.21.11.jar");
 

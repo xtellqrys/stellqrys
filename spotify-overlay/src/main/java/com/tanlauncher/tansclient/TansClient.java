@@ -187,6 +187,7 @@ public final class TansClient implements ClientModInitializer {
         }
         ClientTickEvents.END_CLIENT_TICK.register(INPUT::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            CursorScrollModule.enforceGameMouse(client);
             MediaPlayerModule media = mediaPlayer();
             if (media != null && media.isEnabled()) {
                 boolean previousPressed = mediaPreviousKey.consumeClick();
