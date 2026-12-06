@@ -11,6 +11,7 @@ use std::{
         atomic::{AtomicBool, AtomicU8, Ordering},
         Arc, Mutex,
     },
+    time::Instant,
 };
 use tauri::{
     menu::{Menu, MenuItem},
@@ -25,6 +26,7 @@ struct LauncherState {
     launch_in_flight: Arc<AtomicBool>,
     launch_progress: Arc<AtomicU8>,
     launch_id: Arc<Mutex<Option<String>>>,
+    launch_started_at: Arc<Mutex<Option<Instant>>>,
     shutting_down: Arc<AtomicBool>,
     presence: Arc<presence::PresenceManager>,
 }
@@ -67,10 +69,26 @@ struct LaunchGuard {
     launch_cancelled: Arc<AtomicBool>,
     launch_progress: Arc<AtomicU8>,
     launch_id_slot: Arc<Mutex<Option<String>>>,
+    launch_started_at: Arc<Mutex<Option<Instant>>>,
 }
 
 impl LaunchGuard {
     fn new(launch_id: String, state: &tauri::State<'_, LauncherState>) -> Option<Self> {
+        let stale = state
+            .launch_started_at
+            .lock()
+            .ok()
+            .and_then(|started| started.map(|time| time.elapsed().as_secs() >= 300))
+            .unwrap_or(false);
+        if stale {
+            state.launch_in_flight.store(false, Ordering::SeqCst);
+            if let Ok(mut started) = state.launch_started_at.lock() {
+                *started = None;
+            }
+            if let Ok(mut current) = state.launch_id.lock() {
+                *current = None;
+            }
+        }
         if state
             .launch_in_flight
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -84,6 +102,7 @@ impl LaunchGuard {
             launch_cancelled: Arc::clone(&state.launch_cancelled),
             launch_progress: Arc::clone(&state.launch_progress),
             launch_id_slot: Arc::clone(&state.launch_id),
+            launch_started_at: Arc::clone(&state.launch_started_at),
         })
     }
 }
@@ -98,6 +117,9 @@ impl Drop for LaunchGuard {
         self.launch_in_flight.store(false, Ordering::SeqCst);
         self.launch_cancelled.store(false, Ordering::SeqCst);
         self.launch_progress.store(0, Ordering::SeqCst);
+        if let Ok(mut started) = self.launch_started_at.lock() {
+            *started = None;
+        }
     }
 }
 
@@ -424,6 +446,9 @@ async fn launch_game(
         return Err("A launch is already running. Wait for it to finish or cancel it.".into());
     };
     append_launch_log(&app, &launch_id, "Launch start", "started");
+    if let Ok(mut started) = state.launch_started_at.lock() {
+        *started = Some(Instant::now());
+    }
     state.launch_cancelled.store(false, Ordering::SeqCst);
     state.launch_progress.store(0, Ordering::SeqCst);
     if let Ok(mut current) = state.launch_id.lock() {
@@ -792,6 +817,9 @@ fn finish_launch(launch_id: String, state: tauri::State<'_, LauncherState>) -> R
     state.launch_in_flight.store(false, Ordering::SeqCst);
     state.launch_cancelled.store(false, Ordering::SeqCst);
     state.launch_progress.store(0, Ordering::SeqCst);
+    if let Ok(mut started) = state.launch_started_at.lock() {
+        *started = None;
+    }
     Ok(())
 }
 
