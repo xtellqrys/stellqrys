@@ -96,6 +96,7 @@ public final class ModuleMenuScreen extends Screen {
     private int settingsMenuSummaryY;
     private int settingsOpacitySummaryY;
     private int settingsServerDescriptionY;
+    private int settingsToolsBottomY;
     private int profilesListY;
     private int themeDescriptionY;
     private int themeOverrideDescriptionY;
@@ -687,6 +688,7 @@ public final class ModuleMenuScreen extends Screen {
                         Minecraft.getInstance().setScreen(new PerformanceBenchmarkScreen(this)))
                 .bounds(left, y, availableWidth, buttonHeight)
                 .build());
+        settingsToolsBottomY = y + buttonHeight + HtrMenuSpacing.MD;
     }
 
     private final class NumericSettingBox extends EditBox {
@@ -1259,7 +1261,7 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "Enabled by default; blocks optional features that may conflict with server rules.",
                 settingsServerDescriptionY);
-        int bundledY = settingsServerDescriptionY - tabContentScroll + 42;
+        int bundledY = settingsToolsBottomY - tabContentScroll + HtrMenuSpacing.MD;
         drawTabHeading(graphics, "BUNDLED PERFORMANCE MODS", bundledY);
         for (BundledPerformanceMods.Entry entry : BundledPerformanceMods.list()) {
             bundledY += 18;
