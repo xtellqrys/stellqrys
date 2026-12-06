@@ -3,6 +3,18 @@
 The Minecraft 1.21.11 HTR Client uses Loom Jar-in-Jar packaging for license-cleared performance mods.
 The pinned manifest is `gradle/bundled-mods.json`; no mod JAR is committed to Git.
 
+## External bundled-mod duplicates
+
+If a user manually places one of the nine bundled mod IDs in the profile `mods` folder,
+the launcher moves that external copy to `disabled_mods` before launch. This prevents
+duplicate mod IDs between the external jar and the HTR Client Jar-in-Jar copy. The
+bundled copy remains authoritative. Incompatible copies are handled the same way.
+
+Sodium, Iris, and the optional rendering pack are not placed inside the HTR Client jar.
+They are installed separately through the launcher Performance Pack because several
+redistribution/license constraints prevent bundling them, and they are independently
+toggleable so users can choose rendering setup, compatibility, or no performance pack.
+
 ## License gate
 
 Licenses and exact 1.21.11 releases were checked against Modrinth project metadata and version files.

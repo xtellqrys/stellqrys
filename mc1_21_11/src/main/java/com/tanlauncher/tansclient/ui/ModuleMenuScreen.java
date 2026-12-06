@@ -100,6 +100,11 @@ public final class ModuleMenuScreen extends Screen {
     private int profilesListY;
     private int themeDescriptionY;
     private int themeOverrideDescriptionY;
+    private int themePickerX;
+    private int themePickerY;
+    private int themePickerSize = 96;
+    private String themePickerTarget = "Accent";
+    private boolean draggingThemePicker;
     private long lastCardHoverFrameNanos;
 
     public ModuleMenuScreen(Screen parent, ModuleManager modules, Runnable save) {
@@ -153,6 +158,34 @@ public final class ModuleMenuScreen extends Screen {
         drawTabParagraph(graphics,
                 "The theme is shared by HUD profiles and saved with this Minecraft instance.",
                 themeOverrideDescriptionY);
+        renderThemeColorWheel(graphics);
+    }
+
+    private void renderThemeColorWheel(GuiGraphics graphics) {
+        int left = themePickerX;
+        int top = themePickerY - tabContentScroll;
+        int size = themePickerSize;
+        int centerX = left + size / 2;
+        int centerY = top + size / 2;
+        int radius = size / 2;
+        for (int pixelY = 0; pixelY < size; pixelY += 2) {
+            for (int pixelX = 0; pixelX < size; pixelX += 2) {
+                double dx = pixelX + 1.0 - radius;
+                double dy = pixelY + 1.0 - radius;
+                double distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance > radius) {
+                    continue;
+                }
+                float hue = (float) ((Math.toDegrees(Math.atan2(dy, dx)) + 360.0) % 360.0);
+                float saturation = (float) Math.min(1.0, distance / radius);
+                int color = ThemeRegistry.hsvToColor(hue, saturation, 1.0F);
+                graphics.fill(left + pixelX, top + pixelY,
+                        left + pixelX + 2, top + pixelY + 2, color);
+            }
+        }
+        graphics.drawCenteredString(this.font, UiTheme.text("Editing " + themePickerTarget),
+                centerX, top - this.font.lineHeight - HtrMenuSpacing.XS,
+                UiTheme.TEXT_SECONDARY);
     }
 
     private void renderChangelog(GuiGraphics graphics) {
@@ -829,6 +862,20 @@ public final class ModuleMenuScreen extends Screen {
         addThemeColorControl("Background", current.backgroundColor(),
                 contentLeft + (colorWidth + HtrMenuSpacing.SM) * 2, y, colorWidth);
         y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
+        int targetWidth = Math.max(1, (availableWidth - HtrMenuSpacing.SM * 2) / 3);
+        for (int index = 0; index < 3; index++) {
+            String target = index == 0 ? "Primary" : index == 1 ? "Accent" : "Background";
+            addRenderableWidget(Button.builder(UiTheme.text(target), button -> {
+                        themePickerTarget = target;
+                    })
+                    .bounds(contentLeft + index * (targetWidth + HtrMenuSpacing.SM),
+                            y, targetWidth, UiButtonRenderer.BUTTON_HEIGHT)
+                    .build());
+        }
+        y += UiButtonRenderer.BUTTON_HEIGHT + HtrMenuSpacing.MD;
+        themePickerX = contentLeft;
+        themePickerY = y;
+        y += themePickerSize + HtrMenuSpacing.MD;
         int cornerLeft = contentLeft + availableWidth - 124;
         addRenderableWidget(Button.builder(UiTheme.text("Corner radius: " + current.cornerRadius()), button -> {
                     ThemeConfig next = new ThemeConfig(
@@ -1354,6 +1401,12 @@ public final class ModuleMenuScreen extends Screen {
         if (getFocused() instanceof NumericSettingBox box && !box.isMouseOver(mapped.x(), mapped.y())) {
             box.setFocused(false);
         }
+        if (event.button() == 0 && selectedTab == Tab.THEME
+                && themeWheelContains(mapped.x(), mapped.y())) {
+            draggingThemePicker = true;
+            updateThemeFromWheel(mapped.x(), mapped.y());
+            return true;
+        }
         if (profileDropdownOpen) {
             if (event.button() == 0 && profileDropdownContains(mapped.x(), mapped.y())) {
                 List<String> names = TansClient.hudProfiles().profileNames();
@@ -1385,6 +1438,7 @@ public final class ModuleMenuScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         draggingScrollbar = false;
+        draggingThemePicker = false;
         MouseButtonEvent mapped = MenuScale.map(event, this.width, this.height);
         return super.mouseReleased(mapped);
     }
@@ -1393,6 +1447,10 @@ public final class ModuleMenuScreen extends Screen {
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         MouseButtonEvent baseMapped = MenuScale.map(event, this.width, this.height);
         MouseButtonEvent mapped = baseMapped;
+        if (draggingThemePicker && selectedTab == Tab.THEME) {
+            updateThemeFromWheel(mapped.x(), mapped.y());
+            return true;
+        }
         if (draggingScrollbar) {
             updateScrollFromY(mapped.y());
             return true;
@@ -1408,6 +1466,47 @@ public final class ModuleMenuScreen extends Screen {
         return selectedTab == Tab.MODS
                 ? x >= this.width - 34 && x <= this.width - 18
                 : x >= this.width - 16 && x <= this.width - 4;
+    }
+
+    private boolean themeWheelContains(double x, double y) {
+        int top = themePickerY - tabContentScroll;
+        int centerX = themePickerX + themePickerSize / 2;
+        int centerY = top + themePickerSize / 2;
+        double dx = x - centerX;
+        double dy = y - centerY;
+        return dx * dx + dy * dy <= (themePickerSize / 2.0) * (themePickerSize / 2.0);
+    }
+
+    private void updateThemeFromWheel(double x, double y) {
+        int top = themePickerY - tabContentScroll;
+        int centerX = themePickerX + themePickerSize / 2;
+        int centerY = top + themePickerSize / 2;
+        double dx = x - centerX;
+        double dy = y - centerY;
+        double distance = Math.sqrt(dx * dx + dy * dy);
+        double radius = themePickerSize / 2.0;
+        if (distance > radius) {
+            return;
+        }
+        float hue = (float) ((Math.toDegrees(Math.atan2(dy, dx)) + 360.0) % 360.0);
+        float saturation = (float) Math.min(1.0, distance / radius);
+        int rgb = ThemeRegistry.hsvToColor(hue, saturation, 1.0F);
+        ThemeConfig current = TansClient.currentTheme();
+        ThemeConfig next = switch (themePickerTarget) {
+            case "Primary" -> current.withCustomColors(rgb,
+                    current.accentColor(), current.backgroundColor(), current.cornerRadius());
+            case "Background" -> current.withCustomColors(
+                    current.primaryColor(), current.accentColor(), rgb, current.cornerRadius());
+            default -> current.withCustomColors(
+                    current.primaryColor(), rgb, current.backgroundColor(), current.cornerRadius());
+        };
+        TansClient.previewThemeOverride(next);
+        try {
+            TansClient.saveThemeOverride(next);
+            statusMessage = themePickerTarget + " theme color applied.";
+        } catch (java.io.IOException error) {
+            statusMessage = "Could not save " + themePickerTarget.toLowerCase(Locale.ROOT) + " color.";
+        }
     }
 
     private void updateScrollFromY(double y) {
