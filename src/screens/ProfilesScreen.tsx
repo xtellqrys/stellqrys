@@ -11,12 +11,15 @@ import type { GameProfile } from '../types';
 import { trapTabFocus } from '../lib/focus';
 import { AnchoredSelect } from '../components/AnchoredSelect';
 import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import {
   openLatestLog,
   openGameFolder,
   getLatestCrashReport,
   getMinecraftDirectory,
   getMinecraftReleaseArt,
+  copyMapFolder,
+  listMaps,
   listBundledDuplicateFiles,
   removeBundledDuplicateFiles,
   showMessage,
@@ -34,7 +37,7 @@ import {
 } from '../lib/performancePack';
 import { BUNDLED_PERFORMANCE_MODS } from '../lib/bundledMods';
 
-type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'settings';
+type VersionDetailTab = 'overview' | 'logs' | 'mods' | 'textures' | 'maps' | 'settings';
 
 const HTR_FABRIC_VERSION_OPTIONS = HTR_CLIENT_VERSIONS.flatMap((version) => {
   const versionId = getHtrFabricProfileId(version.minecraftVersion);
@@ -73,6 +76,9 @@ export function ProfilesScreen() {
   const [detailTab, setDetailTab] = useState<VersionDetailTab>('overview');
   const detailProfile = profiles.find((profile) => profile.id === activeProfileId) || profiles[0];
   const [bundledDuplicates, setBundledDuplicates] = useState<string[]>([]);
+  const [maps, setMaps] = useState<Array<{ name: string }>>([]);
+  const [isDraggingMap, setIsDraggingMap] = useState(false);
+  const mapDropZoneRef = useRef<HTMLDivElement>(null);
   const [releaseArtUrl, setReleaseArtUrl] = useState<string | null>(null);
   const [showBundledNotice, setShowBundledNotice] = useState(
     () => localStorage.getItem('htr.bundled-mods-banner-dismissed') !== '1',
@@ -113,6 +119,80 @@ export function ProfilesScreen() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!detailProfile || detailTab !== 'maps') return;
+    let active = true;
+    void resolveProfileGameDirectory(detailProfile)
+      .then((directory) => listMaps(directory))
+      .then((entries) => {
+        if (active) setMaps(entries);
+      })
+      .catch(() => {
+        if (active) setMaps([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, detailTab, settings.game.gameDirectory]);
+
+  useEffect(() => {
+    if (!isTauri() || detailTab !== 'maps' || !detailProfile) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    const isOverMapZone = (position: { x: number; y: number }) => {
+      const bounds = mapDropZoneRef.current?.getBoundingClientRect();
+      if (!bounds) return false;
+      const scale = window.devicePixelRatio || 1;
+      const x = position.x / scale;
+      const y = position.y / scale;
+      return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    };
+    void getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        setIsDraggingMap(isOverMapZone(payload.position));
+      } else if (payload.type === 'leave') {
+        setIsDraggingMap(false);
+      } else {
+        const droppedOnZone = isOverMapZone(payload.position);
+        setIsDraggingMap(false);
+        if (!droppedOnZone) return;
+        void (async () => {
+          try {
+            const directory = await resolveProfileGameDirectory(detailProfile);
+            let copied = 0;
+            for (const source of payload.paths) {
+              try {
+                await copyMapFolder(source, directory);
+                copied += 1;
+              } catch (error) {
+                await showMessage({
+                  title: 'Could Not Copy Map',
+                  message: error instanceof Error ? error.message : String(error),
+                  kind: 'error',
+                });
+              }
+            }
+            if (copied > 0) setMaps(await listMaps(directory));
+          } catch (error) {
+            await showMessage({
+              title: 'Could Not Copy Map',
+              message: error instanceof Error ? error.message : String(error),
+              kind: 'error',
+            });
+          }
+        })();
+      }
+    }).then((dispose) => {
+      if (disposed) dispose();
+      else unlisten = dispose;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [detailProfile?.id, detailProfile?.gameDir, detailProfile?.versionId, detailTab, settings.game.gameDirectory]);
   const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const wasProfileDialogOpenRef = useRef(false);
@@ -256,8 +336,8 @@ export function ProfilesScreen() {
     <div className="max-w-6xl mx-auto space-y-6 animate-in">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-heading font-semibold">Versions</h1>
-          <p className="text-caption text-text-muted">Choose a Fabric version, manage launch settings, and verify files.</p>
+          <h1 className="text-heading font-semibold">Profiles</h1>
+          <p className="text-caption text-text-muted">Choose a profile, manage launch settings, and verify files.</p>
         </div>
         {!showingAccounts && (
           <button
@@ -267,7 +347,7 @@ export function ProfilesScreen() {
             className="btn-primary flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
-            New Version
+            New profile
           </button>
         )}
       </div>
@@ -309,6 +389,44 @@ export function ProfilesScreen() {
         </div>
       ) : (
       <div id="profiles-panel" role="tabpanel" aria-labelledby="profiles-tab" className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {profiles.map((profile) => (
+            <button
+              type="button"
+              key={profile.id}
+              onClick={() => {
+                setActiveProfile(profile.id);
+                setDetailTab('overview');
+                document.getElementById('version-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className={`play-profile-card min-h-24 ${profile.id === activeProfileId ? 'play-profile-card--selected' : ''}`}
+            >
+              <span
+                className="play-profile-card__art"
+                aria-hidden="true"
+                style={releaseArtUrl ? {
+                  backgroundImage: `linear-gradient(135deg, rgb(10 8 20 / 8%), rgb(10 8 20 / 24%)), url("${releaseArtUrl}")`,
+                  backgroundPosition: 'center',
+                  backgroundSize: 'cover',
+                } : undefined}
+              />
+              <span className="min-w-0 text-left">
+                <span className="block truncate text-body font-semibold">{profile.name}</span>
+                <span className="block text-caption text-text-muted">
+                  Minecraft {getMinecraftVersion(profile.versionId)} · Fabric
+                </span>
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="play-profile-card play-profile-card--add"
+            onClick={() => { resetForm(); setEditingProfile(null); setShowCreateModal(true); }}
+          >
+            <Plus className="h-5 w-5" />
+            <span className="text-caption font-semibold">Create profile</span>
+          </button>
+        </div>
       </div>
       )}
 
@@ -362,7 +480,7 @@ export function ProfilesScreen() {
           </div>
 
           <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border" role="tablist" aria-label="Version details">
-            {(['overview', 'logs', 'mods', 'textures', 'settings'] as VersionDetailTab[]).map((tab) => (
+            {(['overview', 'logs', 'mods', 'textures', 'maps', 'settings'] as VersionDetailTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -431,6 +549,37 @@ export function ProfilesScreen() {
           {detailTab === 'textures' && (
             <div className="mt-4">
               <TexturesScreen embedded />
+            </div>
+          )}
+          {detailTab === 'maps' && (
+            <div className="mt-4 space-y-4">
+              <div
+                ref={mapDropZoneRef}
+                role="region"
+                aria-label="Drag Minecraft map folders here"
+                className={`rounded-lg border border-dashed p-5 text-center transition-colors ${
+                  isDraggingMap ? 'border-primary bg-primary/10' : 'border-border bg-surface'
+                }`}
+              >
+                <p className="font-medium">{isDraggingMap ? 'Drop map folders here' : 'Drag map folders here'}</p>
+                <p className="mt-1 text-caption text-text-muted">
+                  Each folder must contain a Minecraft level.dat file.
+                </p>
+              </div>
+              <div className="card-elevated p-4">
+                <h3 className="text-small font-semibold">Installed maps</h3>
+                {maps.length === 0 ? (
+                  <p className="mt-2 text-caption text-text-muted">No maps were found in this profile's saves folder.</p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {maps.map((map) => (
+                      <li key={map.name} className="rounded-lg border border-border p-3 text-small">
+                        {map.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
           {detailTab === 'settings' && (

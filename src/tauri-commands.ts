@@ -232,6 +232,18 @@ export async function copyTexturePackToGameDir(sourcePath: string, gameDir: stri
   return invokeNative('copy_texture_pack', { sourcePath, gameDir });
 }
 
+export interface MinecraftMapInfo {
+  name: string;
+}
+
+export async function listMaps(gameDir: string): Promise<MinecraftMapInfo[]> {
+  return invokeNative('list_maps', { gameDir });
+}
+
+export async function copyMapFolder(sourcePath: string, gameDir: string): Promise<string> {
+  return invokeNative('copy_map_folder', { sourcePath, gameDir });
+}
+
 // [ADDED] Resource-pack state is managed by Rust so options.txt updates are atomic.
 export interface InstalledResourcePack {
   name: string;

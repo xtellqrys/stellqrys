@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, FolderOpen, Image, Loader2, RefreshCw } from 'lucide-react';
+import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { useAppStore, useProfileStore } from '../stores/appStore';
 import { getMinecraftVersion, getVersionedGameDirectory } from '../lib/htrVersions';
 import {
@@ -23,6 +25,8 @@ export function TexturesScreen({ embedded = false }: { embedded?: boolean }) {
   const [gameDir, setGameDir] = useState('');
   const [packs, setPacks] = useState<InstalledResourcePack[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState('');
   const orderedPacks = useMemo(
     () => [...packs].sort((left, right) => Number(right.enabled) - Number(left.enabled) || left.name.localeCompare(right.name)),
@@ -62,6 +66,65 @@ export function TexturesScreen({ embedded = false }: { embedded?: boolean }) {
     void resolveDirectory();
     return () => { cancelled = true; };
   }, [activeProfile?.gameDir, settings.game.gameDirectory, addLog, refreshPacks]);
+
+  const installDroppedPacks = useCallback(async (paths: string[]) => {
+    if (!gameDir) return;
+    let installed = 0;
+    for (const source of paths) {
+      try {
+        const validation = await validateTexturePack(source);
+        if (!validation.isValid) continue;
+        await copyTexturePackToGameDir(source, gameDir);
+        installed += 1;
+      } catch (error) {
+        addLog({ level: 'error', message: `Failed to install dropped resource pack "${source}"`, context: { error } });
+      }
+    }
+    await refreshPacks(gameDir);
+    if (installed > 0) {
+      showMessage({
+        title: 'Resource Packs Added',
+        message: `Added ${installed} resource pack${installed === 1 ? '' : 's'} to this profile.`,
+        kind: 'info',
+      });
+    }
+  }, [addLog, gameDir, refreshPacks]);
+
+  const isPositionOverDropZone = useCallback((position: { x: number; y: number }) => {
+    const bounds = dropZoneRef.current?.getBoundingClientRect();
+    if (!bounds) return false;
+    const scale = window.devicePixelRatio || 1;
+    const x = position.x / scale;
+    const y = position.y / scale;
+    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        setIsDraggingOver(isPositionOverDropZone(payload.position));
+      } else if (payload.type === 'leave') {
+        setIsDraggingOver(false);
+      } else {
+        const droppedOnZone = isPositionOverDropZone(payload.position);
+        setIsDraggingOver(false);
+        if (droppedOnZone) void installDroppedPacks(payload.paths);
+      }
+    }).then((dispose) => {
+      if (disposed) dispose();
+      else unlisten = dispose;
+    }).catch((error) => {
+      addLog({ level: 'error', message: 'Could not enable texture pack drag and drop', context: { error } });
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [addLog, installDroppedPacks, isPositionOverDropZone]);
 
   const installLocalPack = async (directory: boolean) => {
     try {
@@ -172,6 +235,18 @@ export function TexturesScreen({ embedded = false }: { embedded?: boolean }) {
           <button onClick={() => void installLocalPack(true)} disabled={!gameDir} className="btn-secondary">
             <FolderOpen className="mr-2 h-4 w-4" /> Add Folder
           </button>
+        </div>
+        <div
+          ref={dropZoneRef}
+          role="region"
+          aria-label="Drag a ZIP file or folder here to add a texture pack"
+          className={`rounded-lg border border-dashed p-5 text-center transition-colors ${
+            isDraggingOver ? 'border-primary bg-primary/10' : 'border-border bg-surface'
+          }`}
+        >
+          <Image className="mx-auto h-6 w-6 text-text-muted" />
+          <p className="mt-2 font-medium">{isDraggingOver ? 'Drop to add texture pack' : 'Drag a ZIP here'}</p>
+          <p className="mt-1 text-caption text-text-muted">Or drag a resource-pack folder into this area.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <input

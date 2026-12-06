@@ -1011,6 +1011,25 @@ async fn copy_texture_pack(
 }
 
 #[tauri::command]
+async fn list_maps(
+    game_dir: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<resource_packs::MapInfo>, String> {
+    require_access(&app)?;
+    run_blocking(move || resource_packs::list_maps(&game_dir)).await?
+}
+
+#[tauri::command]
+async fn copy_map_folder(
+    source_path: String,
+    game_dir: String,
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    require_access(&app)?;
+    run_blocking(move || resource_packs::copy_map_folder(&source_path, &game_dir)).await?
+}
+
+#[tauri::command]
 async fn get_minecraft_directory(app: tauri::AppHandle) -> Result<String, String> {
     require_access(&app)?;
     run_blocking(|| paths::minecraft_directory().map(|p| p.to_string_lossy().into_owned())).await?
@@ -1365,6 +1384,8 @@ pub fn run() {
             get_system_info,
             validate_texture_pack,
             copy_texture_pack,
+            list_maps,
+            copy_map_folder,
             get_minecraft_directory,
             list_resource_packs,
             set_resource_pack_enabled,

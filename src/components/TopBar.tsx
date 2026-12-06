@@ -30,7 +30,7 @@ export function TopBar() {
   const accountMenuOpen = activePopoverId === 'top-account';
   const primaryNavigation = [
     { id: 'play' as const, label: 'Home', icon: Home },
-    { id: 'profiles' as const, label: 'Versions', icon: Boxes },
+    { id: 'profiles' as const, label: 'Profiles', icon: Boxes },
     { id: 'find-mods' as const, label: 'Browse', icon: Compass },
     { id: 'stats' as const, label: 'Stats', icon: BarChart3 },
   ];
