@@ -531,13 +531,14 @@ async fn launch_game(
     let shutting_down = Arc::clone(&state.shutting_down);
     let launch_progress = Arc::clone(&state.launch_progress);
     let launch_id_for_closure = launch_id.clone();
+    let app_for_closure = app.clone();
     launch_cancelled.store(false, Ordering::SeqCst);
     let emitter = event_emitter(&app);
     let launch_result = run_blocking(move || {
         let mut report_progress = |stage: &str, progress: u8| {
             let monotonic = progress.max(82);
             emit_launch_progress(
-                &app,
+                &app_for_closure,
                 &launch_progress,
                 &launch_id_for_closure,
                 stage,
