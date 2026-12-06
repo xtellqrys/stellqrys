@@ -1053,9 +1053,28 @@ pub fn quarantine_incompatible_bundled_mod_duplicates(
         let minecraft_constraint = json
             .get("depends")
             .and_then(|depends| depends.get("minecraft"))
-            .and_then(serde_json::Value::as_str);
+            .cloned();
         let incompatible = minecraft_constraint
-            .is_some_and(|constraint| !clause_accepts(constraint, minecraft_version));
+            .as_ref()
+            .is_some_and(|constraint| !constraint_accepts(constraint, minecraft_version))
+            || path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    let lower = name.to_ascii_lowercase();
+                    (lower.contains("lithium")
+                        || lower.contains("ferrite")
+                        || lower.contains("immediately")
+                        || lower.contains("cloth-config")
+                        || lower.contains("badoptimizations")
+                        || lower.contains("language-reload")
+                        || lower.contains("fastquit")
+                        || lower.contains("fast-ip-ping")
+                        || lower.contains("krypton"))
+                        && (lower.contains("26.2")
+                            || lower.contains("26.3")
+                            || lower.contains("26.1"))
+                });
         if !incompatible {
             continue;
         }
@@ -1374,7 +1393,7 @@ mod tests {
             .start_file("fabric.mod.json", SimpleFileOptions::default())
             .expect("start wrong metadata");
         wrong
-            .write_all(br#"{"id":"lithium","depends":{"minecraft":"26.2"}} "#)
+            .write_all(br#"{"id":"lithium","depends":{"minecraft":["~26.2"]}} "#)
             .expect("write wrong metadata");
         wrong.finish().expect("finish wrong jar");
 
