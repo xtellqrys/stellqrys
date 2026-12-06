@@ -113,6 +113,7 @@ public final class ModuleMenuScreen extends Screen {
         this(parent, modules, save, switch (tab.toLowerCase(Locale.ROOT)) {
             case "htr", "htr client", "general" -> Tab.SETTINGS;
             case "settings" -> Tab.SETTINGS;
+            case "themes" -> Tab.THEME;
             case "mods", "library" -> Tab.MODS;
             default -> Tab.MODS;
         });
@@ -338,7 +339,7 @@ public final class ModuleMenuScreen extends Screen {
                 "Keybinds",
                 "Waypoints",
                 "Settings",
-                "HTR Client",
+                "Themes",
                 "Changelog",
                 "Credits")) {
             String normalized = label.toLowerCase(Locale.ROOT);
@@ -366,6 +367,7 @@ public final class ModuleMenuScreen extends Screen {
             case "keybinds" -> Minecraft.getInstance().setScreen(new KeybindManagerScreen(this));
             case "waypoints" -> showTab(Tab.WAYPOINTS);
             case "settings" -> showTab(Tab.SETTINGS);
+            case "themes" -> showTab(Tab.THEME);
             case "changelog" -> showTab(Tab.CHANGELOG);
             case "credits" -> showTab(Tab.CREDITS);
             default -> throw new IllegalArgumentException("Unknown sidebar destination: " + destination);
@@ -392,7 +394,6 @@ public final class ModuleMenuScreen extends Screen {
             case "keybinds" -> IconTexture.Icon.KEYBOARD;
             case "waypoints" -> IconTexture.Icon.WAYPOINT;
             case "settings" -> IconTexture.Icon.GEAR;
-            case "htr client" -> IconTexture.Icon.THEME;
             case "changelog" -> IconTexture.Icon.EDIT;
             case "credits" -> IconTexture.Icon.SKINS;
             default -> null;
@@ -905,6 +906,7 @@ public final class ModuleMenuScreen extends Screen {
         tabContentHeight = switch (selectedTab) {
             case SETTINGS -> tabWidgets.stream().mapToInt(position ->
                     position.baseY() + position.widget().getHeight()).max().orElse(TAB_CONTENT_TOP);
+            case THEME -> TAB_CONTENT_TOP + 180;
             case PROFILES -> profilesListY + TansClient.hudProfiles().profileNames().size() * 38;
             case CHANGELOG, CREDITS -> TAB_CONTENT_TOP + 260;
             case WAYPOINTS -> waypointListY
@@ -986,6 +988,8 @@ public final class ModuleMenuScreen extends Screen {
                     Math.max(contentLeft + 1, this.width - 16), this.height - TAB_CONTENT_BOTTOM);
             if (selectedTab == Tab.SETTINGS) {
                 renderSettings(graphics);
+            } else if (selectedTab == Tab.THEME) {
+                renderTheme(graphics);
             } else if (selectedTab == Tab.WAYPOINTS) {
                 renderWaypoints(graphics);
             } else if (selectedTab == Tab.PROFILES) {
@@ -1773,6 +1777,7 @@ public final class ModuleMenuScreen extends Screen {
             return switch (tab) {
                 case MODS -> "MOD";
                 case SETTINGS -> "SET";
+                case THEME -> "THEME";
                 case PROFILES -> "PRO";
                 case WAYPOINTS -> "WPT";
                 case CHANGELOG -> "LOG";
@@ -1782,6 +1787,7 @@ public final class ModuleMenuScreen extends Screen {
         return switch (tab) {
             case MODS -> "MODS";
             case SETTINGS -> "SET";
+            case THEME -> "THEMES";
             case PROFILES -> "PROF";
             case WAYPOINTS -> "WAYPTS";
             case CHANGELOG -> "CHANGES";
@@ -1792,6 +1798,7 @@ public final class ModuleMenuScreen extends Screen {
     enum Tab {
         MODS("MODS", IconTexture.Icon.MODULES),
         SETTINGS("SETTINGS", IconTexture.Icon.GEAR),
+        THEME("THEMES", IconTexture.Icon.THEME),
         PROFILES("PROFILES", IconTexture.Icon.ACCOUNT),
         WAYPOINTS("WAYPOINTS", IconTexture.Icon.WAYPOINT),
         CHANGELOG("CHANGELOG", IconTexture.Icon.EDIT),
