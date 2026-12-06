@@ -307,21 +307,12 @@ async fn launch_game(
     app: tauri::AppHandle,
     state: tauri::State<'_, LauncherState>,
 ) -> Result<game::LaunchResult, String> {
-    let launch_started = state
-        .launch_id
-        .lock()
-        .ok()
-        .and_then(|current| current.clone())
-        == Some(launch_id.clone())
-        && state.launch_in_flight.load(Ordering::SeqCst);
-    if !launch_started {
-        #[cfg(debug_assertions)]
-        if !dev_access_skip_enabled() {
-            access::require_launch_access(&access_data_dir(&app)?)?;
-        }
-        #[cfg(not(debug_assertions))]
+    #[cfg(debug_assertions)]
+    if !dev_access_skip_enabled() {
         access::require_launch_access(&access_data_dir(&app)?)?;
     }
+    #[cfg(not(debug_assertions))]
+    access::require_launch_access(&access_data_dir(&app)?)?;
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -619,18 +610,6 @@ async fn begin_launch(
         "Checking access",
         5,
     );
-    #[cfg(debug_assertions)]
-    if !dev_access_skip_enabled() {
-        access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-            state.launch_in_flight.store(false, Ordering::SeqCst);
-            error
-        })?;
-    }
-    #[cfg(not(debug_assertions))]
-    access::require_launch_access(&access_data_dir(&app)?).map_err(|error| {
-        state.launch_in_flight.store(false, Ordering::SeqCst);
-        error
-    })?;
     emit_launch_progress(
         &app,
         &state.launch_progress,
@@ -688,7 +667,7 @@ async fn open_latest_log(game_dir: String, app: tauri::AppHandle) -> Result<(), 
     require_access(&app)?;
     run_blocking(move || {
         let game_dir = std::path::Path::new(&game_dir);
-        let latest_log = game_paths::latest_log_path(game_dir);
+        let latest_log = game_paths::latest_launcher_log_path(game_dir);
         if !latest_log.is_file() {
             return Err("Minecraft has not created a latest.log file in this profile yet.".into());
         }

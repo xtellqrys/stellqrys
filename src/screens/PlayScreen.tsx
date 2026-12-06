@@ -305,7 +305,6 @@ export function PlayScreen() {
     });
     const timeout = new Promise<never>((_, reject) => {
       timeoutId = window.setTimeout(() => {
-        requestLaunchCancel();
         void cancelGameLaunch().catch(() => undefined);
         reject(new Error(timeoutMessage));
       }, timeoutMs);
