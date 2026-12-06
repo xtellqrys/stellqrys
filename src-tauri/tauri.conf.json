@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": ".gg-htrdx",
-  "version": "1.0.44",
+  "productName": "stellqrys",
+  "version": "1.0.0",
   "identifier": "com.tan.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -50,6 +50,9 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "wix": {
+        "upgradeCode": "099c39dc-d9d0-506e-ab0c-1c3e7479b015"
+      },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       }

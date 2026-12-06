@@ -1,4 +1,4 @@
-name: Publish HTR Launcher
+name: Publish stellqrys
 
 on:
   push:
@@ -48,15 +48,38 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v1
+      - name: Build Windows installers
+        shell: pwsh
+        run: npm run tauri build -- --bundles msi,nsis --config src-tauri/tauri.installer.conf.json
+
+      - name: Rename installers to stellqrys 1.0
+        shell: pwsh
+        run: |
+          $bundleRoot = "src-tauri/target/release/bundle"
+          $files = Get-ChildItem -Path $bundleRoot -Recurse -File
+          foreach ($file in $files) {
+            $newName = $file.Name -replace "_1\.0\.0_", "_1.0_" -replace "\.gg-htrdx_", "stellqrys_" -replace "^-\.gg-htrdx", "stellqrys"
+            if ($newName -ne $file.Name) {
+              $target = Join-Path $file.DirectoryName $newName
+              Move-Item -LiteralPath $file.FullName -Destination $target -Force
+            }
+          }
+          Get-ChildItem -Path src-tauri/target/release -Recurse -Filter latest.json |
+            ForEach-Object {
+              $text = Get-Content $_.FullName -Raw
+              $text = $text.Replace("_1.0.0_", "_1.0_").Replace(".gg-htrdx_", "stellqrys_")
+              Set-Content $_.FullName $text -NoNewline
+            }
+
+      - name: Create stellqrys 1.0 release
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: HTR Launcher ${{ github.ref_name }}
-          releaseBody: "Signed Windows installers and updater metadata for HTR Launcher."
-          releaseDraft: true
+          tag_name: ${{ github.ref_name }}
+          name: stellqrys 1.0
+          draft: false
           prerelease: false
-          uploadUpdaterJson: true
+          files: |
+            src-tauri/target/release/bundle/msi/*stellqrys_1.0*.msi
+            src-tauri/target/release/bundle/nsis/*stellqrys_1.0*.exe
