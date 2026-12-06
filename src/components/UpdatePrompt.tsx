@@ -10,6 +10,15 @@ interface DownloadProgress {
   total: number | null;
 }
 
+export function isMissingReleaseMetadataError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const normalized = message.toLowerCase();
+  return normalized.includes('404')
+    || normalized.includes('latest.json')
+    || normalized.includes('valid release json')
+    || normalized.includes('release not found');
+}
+
 export function UpdatePrompt({ showPrompt = true }: { showPrompt?: boolean }) {
   const { addLog } = useAppStore();
   const updateRef = useRef<Update | null>(null);
@@ -50,11 +59,15 @@ export function UpdatePrompt({ showPrompt = true }: { showPrompt?: boolean }) {
       }
     }).catch((error: unknown) => {
       startupError = error instanceof Error ? error.message : String(error);
-      addLog({
-        level: 'warn',
-        message: 'Could not check for launcher updates',
-        context: { error: startupError },
-      });
+      if (isMissingReleaseMetadataError(error)) {
+        startupError = undefined;
+      } else {
+        addLog({
+          level: 'warn',
+          message: 'Could not check for launcher updates',
+          context: { error: startupError },
+        });
+      }
     }).finally(() => {
       markStartupTask(
         'updates',
